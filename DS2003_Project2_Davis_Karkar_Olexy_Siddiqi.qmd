@@ -1,0 +1,8 @@
+---
+title: "DS2003_Project2_Davis_Karkar_Olexy_Siddiqi"
+format: 
+    dashboard:
+        embed-resources: true
+jupyter: ds2003-venv
+---
+
