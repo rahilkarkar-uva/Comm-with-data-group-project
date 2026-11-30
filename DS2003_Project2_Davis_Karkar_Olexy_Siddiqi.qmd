@@ -1,8 +1,55 @@
 ---
-title: "DS2003_Project2_Davis_Karkar_Olexy_Siddiqi"
+title: "The Anatomy of a Hit: Exploring Trends in Popular Music"
+subtitle: "DS2003 Project2: Davis, Karkar, Olexy, Siddiqi"
 format: 
     dashboard:
         embed-resources: true
+        scrolling: true
 jupyter: ds2003-venv
 ---
+
+# About
+
+## Row
+
+::: {.card title="Dataset Overview"}
+This dashboard allows viewers to explore a dataset derived from Kaggle detailing the top songs on Spotify (based on Billboard rankings) from 2010 to 2019. The dataset contains 603 observations and 14 variables measuring song features like danceability, energy, loudness, acousticness, and tempo. 
+:::
+
+## Row
+
+::: {.card title="Project Goals"}
+Our goal of the dashboard was to explore the trends in the musical characteristics of popular songs from different years across the 2010s. We more specifically wanted to investigate how characteristics of successful songs vary over time, artists, and genres to better understand the music and entertainment industry with the last 10 years. We lloked at the evolution of different genres and artists, as well as what defines popularity in the industry. 
+:::
+
+## Row
+
+
+### Q1
+
+::: {.card title="What defines the evolution of popular music?"}
+Graph 1 will go here.
+:::
+
+### Q2
+
+::: {.card title="What makes a song popular?"}
+Graph 2 will go here.
+:::
+
+## Row
+
+### Q3
+
+::: {.card title="What makes an artist popular?"}
+Graph 3 will go here.
+:::
+
+### Q4
+
+::: {.card title="What distinguishes musical genres from one another?"}
+Graph 4 will go here.
+:::
+
+# Exploring the Dataset
 
