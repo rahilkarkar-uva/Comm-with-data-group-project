@@ -30,12 +30,57 @@ Our goal of the dashboard was to explore the trends in the musical characteristi
 ::: {.card title="What defines the evolution of popular music?"}
 ```{python}
 import pandas as pd
+import plotly.express as px
+from ipywidgets import interact, widgets
 
 song = pd.read_csv("C:/Users/charl/Desktop/DS 2003 Labs/top10s.csv", encoding="cp1252")
 
 
 ```
 :::
+
+## Row
+
+::: {.panel-tabset}
+
+### Feature Trends
+
+```{python}
+cols = ["dnce", "nrgy", "val", "acous", "spch"]
+yearly = song.groupby("year")[cols].mean()
+change = yearly - yearly.iloc[0]
+
+fig = px.line(change, markers=True, title="Cumulative Point Change from 2010")
+fig.update_layout(xaxis_title="Year", yaxis_title="Change since 2010 (points)")
+fig.show()
+```
+
+### Energy vs. Loudness
+
+```{python}
+avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()   # yearly averages
+r = avg["dB"].corr(avg["nrgy"])                                 # correlation across the yearly averages
+
+@interact(view=["Yearly averages", "Individual songs"])
+def scatter_chart(view="Yearly averages"):
+    title = f"Energy vs. Loudness (r = {r:.2f} across yearly averages)"
+
+    if view == "Yearly averages":
+        fig = px.scatter(
+            avg, x="dB", y="nrgy", text="year", color="year",
+            color_continuous_scale="Blues", range_color=[2005, 2019],
+            title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+        )
+        fig.update_traces(textposition="top center", marker=dict(size=12))
+    else:
+        fig = px.scatter(
+            song, x="dB", y="nrgy", color="year", opacity=0.6,
+            color_continuous_scale="Blues", range_color=[2005, 2019],
+            hover_data=["title", "artist"],
+            title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+        )
+    fig.show()
+```
 
 ### Q2
 
