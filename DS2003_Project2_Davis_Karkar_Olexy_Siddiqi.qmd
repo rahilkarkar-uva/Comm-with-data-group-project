@@ -28,7 +28,13 @@ Our goal of the dashboard was to explore the trends in the musical characteristi
 ### Q1
 
 ::: {.card title="What defines the evolution of popular music?"}
-Graph 1 will go here.
+```{python}
+import pandas as pd
+
+song = pd.read_csv("C:/Users/charl/Desktop/DS 2003 Labs/top10s.csv", encoding="cp1252")
+
+
+```
 :::
 
 ### Q2
@@ -53,3 +59,47 @@ Graph 4 will go here.
 
 # Exploring the Dataset
 
+## Row
+
+## Row
+
+## Row
+
+## Row
+
+### Column
+<!-- Determine which audio features most effectively separate genres. Which features show the largest differences between genres? Which genres exhibit similar combinations of energy, danceability, and tempo? --!> 
+
+
+```{python}
+import plotly.express as px
+from ipywidgets import interact, widgets
+
+audio_features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
+genre_means = song.groupby('top genre')[audio_features].mean()
+
+@widgets.interact(chosen_features = widgets.SelectMultiple(options=audio_features, value=tuple(audio_features), description="Features")
+    )
+
+def heatmap_by_choice(chosen_features):
+    if len(chosen_features) < 2:
+        print("Select at least two audio features.")
+        return
+
+    features_selected = list(chosen_features)
+    means_selected = genre_means[features_selected]
+    standardization = ((means_selected - means_selected.mean())/ means_selected.std()).T
+    
+    fig = px.imshow(
+    standardization,
+    color_continuous_scale = "RdBu_r",color_continuous_midpoint=0,
+    labels={'x': "Musical Genre", 'y': "Audio Feature"}
+    ).update_layout(
+        height=450,
+        margin=dict(l=100, r=100, t=50, b=100),
+        font=dict(size=12),
+        title_x = 0.5
+    ).update_xaxes(tickangle=-60, tickfont=dict(size=9), automargin=True
+    ).update_yaxes(tickfont=dict(size=12), automargin=True)
+    fig.show()
+```
