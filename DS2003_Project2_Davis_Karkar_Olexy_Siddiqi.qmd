@@ -81,6 +81,7 @@ def scatter_chart(view="Yearly averages"):
         )
     fig.show()
 ```
+:::
 
 ### Q2
 
