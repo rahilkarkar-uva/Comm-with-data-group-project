@@ -24,7 +24,6 @@ Our goal of the dashboard was to explore the trends in the musical characteristi
 
 ## Row
 
-
 ### Q1
 
 ::: {.card title="What defines the evolution of popular music?"}
@@ -35,9 +34,96 @@ from ipywidgets import interact, widgets
 
 song = pd.read_csv("C:/Users/charl/Desktop/DS 2003 Labs/top10s.csv", encoding="cp1252")
 
+```
+:::
+
+### Q2
+
+::: {.card title="What makes a song popular?"}
+Static Graph 2 will go here.
+:::
+
+## Row
+
+### Q3
+
+::: {.card title="What makes an artist popular?"}
+Static Graph 3 will go here.
+:::
+
+### Q4
+
+::: {.card title="What distinguishes musical genres from one another?"}
+```{python}
+genre_groups = {
+    'Pop': ['dance pop', 'pop', 'canadian pop','barbadian pop', 'australian pop', 'indie pop', 'art pop', 'colombian pop', 'acoustic pop','boy band', 'baroque pop', 'candy pop','folk-pop', 'metropopolis', 'electropop','hollywood', 'danish pop', 'moroccan pop', 'french indie pop'],
+
+    'Hip-Hop / Rap': ['detroit hip hop', 'hip pop', 'atl hip hop','chicago rap', 'canadian hip hop','australian hip hop', 'hip hop'],
+
+    'Electronic / Dance': ['big room', 'electro', 'complextro','house', 'australian dance', 'tropical house','belgian edm', 'electronic trap', 'edm','electro house', 'downtempo', 'brostep','escape room'],
+
+    'R&B / Soul': ['british soul', 'canadian contemporary r&b','alternative r&b'],
+
+    'Rock / Alternative': ['neo mellow', 'permanent wave', 'celtic rock','alaska indie'],
+
+    'Folk / Country': ['irish singer-songwriter','contemporary country'],
+
+    'Latin': ['latin', 'canadian latin']
+}
+
+song_new = song.copy()
+
+genre_mapping = {}
+
+for broad_genre, subgenres in genre_groups.items():
+    for subgenre in subgenres:
+        genre_mapping[subgenre] = broad_genre
+
+song_new['broad genre'] = (
+    song_new['top genre'].map(genre_mapping)
+)
+
+song_new['broad genre'] = song_new['top genre'].map(genre_mapping)
+
+features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
+
+broad_genre_means = song_new.groupby('broad genre')[features].mean()
+
+genre_standardized = (
+    broad_genre_means - broad_genre_means.mean()
+) / broad_genre_means.std()
+
+genre_standardized = genre_standardized.reset_index()
+
+genre_long = genre_standardized.melt(
+    id_vars='broad genre',
+    var_name='Audio Feature',
+    value_name='Standardized Score'
+)
+
+fig = px.bar(
+    genre_long,
+    x='Standardized Score',
+    y='broad genre',
+    color='Audio Feature',
+    barmode='group',
+    orientation='h',
+).update_layout(
+    height=400,
+    width=500,
+    margin=dict(l=150, r=200, t=50, b=70),
+    legend=dict(
+        title='Audio Feature',
+        font=dict(size=10)
+    )
+)
+
+fig.show()
 
 ```
 :::
+
+# Exploring: Q1
 
 ## Row
 
@@ -50,8 +136,7 @@ cols = ["dnce", "nrgy", "val", "acous", "spch"]
 yearly = song.groupby("year")[cols].mean()
 change = yearly - yearly.iloc[0]
 
-fig = px.line(change, markers=True, title="Cumulative Point Change from 2010")
-fig.update_layout(xaxis_title="Year", yaxis_title="Change since 2010 (points)")
+fig = px.line(change, markers=True, title="Cumulative Point Change from 2010").update_layout(xaxis_title="Year", yaxis_title="Change since 2010 (points)")
 fig.show()
 ```
 
@@ -70,8 +155,7 @@ def scatter_chart(view="Yearly averages"):
             avg, x="dB", y="nrgy", text="year", color="year",
             color_continuous_scale="Blues", range_color=[2005, 2019],
             title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
-        )
-        fig.update_traces(textposition="top center", marker=dict(size=12))
+        ).update_traces(textposition="top center", marker=dict(size=12))
     else:
         fig = px.scatter(
             song, x="dB", y="nrgy", color="year", opacity=0.6,
@@ -83,46 +167,27 @@ def scatter_chart(view="Yearly averages"):
 ```
 :::
 
-### Q2
+# Exploring: Q2
 
-::: {.card title="What makes a song popular?"}
-Graph 2 will go here.
-:::
+# Exploring: Q3
 
-## Row
+# Exploring Q4
 
-### Q3
+::: {.columns}
 
-::: {.card title="What makes an artist popular?"}
-Graph 3 will go here.
-:::
-
-### Q4
-
-::: {.card title="What distinguishes musical genres from one another?"}
-Graph 4 will go here.
-:::
-
-# Exploring the Dataset
+::: {.column width="100%"}
 
 ## Row
 
-## Row
+::: {.panel-tabset}
 
-## Row
-
-## Row
-
-### Column
-<!-- Determine which audio features most effectively separate genres. Which features show the largest differences between genres? Which genres exhibit similar combinations of energy, danceability, and tempo? --!> 
-
+### Audio Features with Genre 
 
 ```{python}
-import plotly.express as px
-from ipywidgets import interact, widgets
+# Determine which audio features most effectively separate genres. Which features show the largest differences between genres? Which genres exhibit similar combinations of energy, danceability, and tempo?
 
-audio_features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
-genre_means = song.groupby('top genre')[audio_features].mean()
+features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
+genre_means = song.groupby('top genre')[features].mean()
 
 @widgets.interact(chosen_features = widgets.SelectMultiple(options=audio_features, value=tuple(audio_features), description="Features")
     )
@@ -149,3 +214,149 @@ def heatmap_by_choice(chosen_features):
     ).update_yaxes(tickfont=dict(size=12), automargin=True)
     fig.show()
 ```
+
+## Text
+
+This map allows users to see how audio features differ over different genres. The colors coordinate with standardized scores to better visualize the differences of the audio features. The color scale's midpoint corresponds to the average audio feature value across all genres. A darker red square means the genre's audio feature characteristic is higher or greater than the average genre and a darker blue square means the genre's audio feature characteristic is lower or less than the average genre. 
+
+From the heatmap, we can see that acousticness, energy, and danceability exhibit some of the most noticeable differences across musical genres. Acousticness displays particularly strong contrasts, suggesting that certain genres rely more heavily on acoustic instrumentation while others are characterized by less acoustic sounds. Energy and danceability also vary considerably, highlighting differences in musical intensity and rhythmic characteristics. In comparison, tempo (BPM) and loudness (dB) appear to show less consistent variation across genres.
+
+### Genre Differentiation
+
+##
+
+This chart allows viewers to either compare the differences of audio features between sub genres in one broader genre or compare the differences of audio features between broader genres. It is color coded by song popularity to show the viewer which genres have more popular songs as well. The table below has values to help identify each line in the parallel coordinates chart. 
+
+The charts shows that the Folk / Country genre is the most popular and that the Latin genre is the least popular. Additionally, subgenres within a broader exhibit a wide range of audio features rather than exhibiting similar trends across audio features
+
+```{python}
+
+song_parallel = song.copy()
+
+features_pop = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous', 'pop']
+
+# function to create parallel coordinates graph
+def parallel_genre_graph(view):
+
+    if view == 'Subgenre Comparisons':
+
+        # select a broad genre
+        def plot_subgenres(broad_genre):
+
+            subset = song_parallel[song_parallel['broad genre'] == broad_genre]
+
+            # calculate average audio features for each subgenre
+            genre_avg = (
+                subset.groupby('top genre')[features_pop]
+                .mean()
+                .reset_index()
+            )
+
+            fig = px.parallel_coordinates(
+                genre_avg,
+                dimensions=features,
+                color='pop',
+                color_continuous_scale=px.colors.diverging.RdBu_r,
+                title=f'Audio Feature Profiles Within {broad_genre}'
+            ).update_layout(
+                height=450,
+                margin=dict(l=100, r=100, t=150, b=100))
+
+            fig.show()
+            
+            #table to see values that coordinate with graph since hover_data interaction doesn't work for parallel coordiantes
+            genre_table = genre_avg.rename(columns={
+            'top genre': 'Genre',
+            'bpm': 'Tempo',
+            'nrgy': 'Energy',
+            'dnce': 'Danceability',
+            'dB': 'Loudness',
+            'val': 'Valence',
+            'acous': 'Acousticness',
+            'pop': 'Song Popularity'
+            })
+        
+            display(genre_table.style.format({
+        'Tempo': '{:.2f}',
+        'Energy': '{:.2f}',
+        'Danceability': '{:.2f}',
+        'Loudness': '{:.2f}',
+        'Valence': '{:.2f}',
+        'Acousticness': '{:.2f}',
+        'Song Popularity': '{:.2f}'
+    }).hide(axis='index').set_properties(border='1px solid black', padding='18px'))
+
+        interact(
+            plot_subgenres,
+            broad_genre=widgets.Dropdown(
+                options=sorted(song_parallel['broad genre'].unique()),
+                description='Genre:',
+                value=sorted(song_parallel['broad genre'].unique())[0]
+            )
+        )
+    
+    else:
+
+        # calculate average audio features for each broad genre
+        broad_avg = (
+            song_parallel
+            .groupby('broad genre')[features_pop]
+            .mean()
+            .reset_index()
+        )
+       
+        fig = px.parallel_coordinates(
+            broad_avg,
+            dimensions=features,
+            color='pop',
+            color_continuous_scale=px.colors.diverging.RdBu_r,
+            title='Audio Feature Profiles Across Broad Genres'
+        ).update_layout(
+                height=450,
+                margin=dict(l=100, r=100, t=150, b=100))
+
+        fig.show()
+
+        #table to see values that coordinate with graph since hover_data interaction doesn't work for parallel coordiantes
+        genre_table = broad_avg.rename(columns={
+        'broad genre': 'Genre',
+        'bpm': 'Tempo',
+        'nrgy': 'Energy',
+        'dnce': 'Danceability',
+        'dB': 'Loudness',
+        'val': 'Valence',
+        'acous': 'Acousticness', 
+        'pop': 'Song Popularity'
+        })
+
+        display(genre_table.style.format({
+        'Tempo': '{:.2f}',
+        'Energy': '{:.2f}',
+        'Danceability': '{:.2f}',
+        'Loudness': '{:.2f}',
+        'Valence': '{:.2f}',
+        'Acousticness': '{:.2f}',
+        'Song Popularity': '{:.2f}'
+    }).hide(axis='index').set_properties(border='1px solid black', padding='18px'))
+
+# main dashboard interaction
+interaction = interact(
+    parallel_genre_graph,
+    view=widgets.Dropdown(
+        options=[
+            'Subgenre Comparisons',
+            'Broad Genre Comparisons'
+        ],
+        value='Subgenre Comparisons',
+        description='View:'
+    )
+)
+
+```
+
+
+:::
+
+:::
+
+:::
