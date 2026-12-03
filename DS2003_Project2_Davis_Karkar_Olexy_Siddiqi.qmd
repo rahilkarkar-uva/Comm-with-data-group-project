@@ -34,26 +34,6 @@ from ipywidgets import interact, widgets
 
 song = pd.read_csv("C:/Users/charl/Desktop/DS 2003 Labs/top10s.csv", encoding="cp1252")
 
-#| title: "Musical Characteristic Averages"
-feature_cols = ["nrgy", "dnce", "val", "acous", "spch"]
-means = (
-    song[feature_cols]
-    .mean()
-    .reset_index()
-    .rename(columns={"index": "feature", 0: "mean_val"})
-    .sort_values("mean_val", ascending=True)
-)
-
-fig = px.bar(
-    means,
-    x="mean_val",
-    y="feature",
-    orientation="h",
-    height=220,
-    title="2010–2019 Average Audio Profile",
-    labels={"mean_val": "Mean Value", "feature": "Feature"},
-)
-fig.show()
 ```
 :::
 
@@ -99,10 +79,6 @@ for broad_genre, subgenres in genre_groups.items():
     for subgenre in subgenres:
         genre_mapping[subgenre] = broad_genre
 
-song_new['broad genre'] = (
-    song_new['top genre'].map(genre_mapping)
-)
-
 song_new['broad genre'] = song_new['top genre'].map(genre_mapping)
 
 features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
@@ -113,87 +89,69 @@ genre_standardized = (
     broad_genre_means - broad_genre_means.mean()
 ) / broad_genre_means.std()
 
-genre_standardized = genre_standardized.reset_index()
-
-genre_long = genre_standardized.melt(
-    id_vars='broad genre',
-    var_name='Audio Feature',
-    value_name='Standardized Score'
-)
+broad_genre_means = broad_genre_means.reset_index()
 
 fig = px.bar(
-    genre_long,
-    x='Standardized Score',
-    y='broad genre',
-    color='Audio Feature',
-    barmode='group',
-    orientation='h',
+    broad_genre_means[['bpm', 'broad genre']],
+    x='broad genre',
+    y='bpm', 
+    title= "Average Tempo Level Across Broad Genres"
 ).update_layout(
     height=400,
     width=500,
-    margin=dict(l=150, r=200, t=50, b=70),
-    legend=dict(
-        title='Audio Feature',
-        font=dict(size=10)
-    )
-)
+    margin=dict(l=150, r=75, t=40, b=110),
+    modebar = {'orientation': 'v'}, 
+    showlegend=False,
+    title_x = 0.5
+).update_xaxes(title_text='', tickangle=-60, tickfont=dict(size=9), automargin=True)
 
 fig.show()
 
 ```
 :::
 
-# Evolution of Popular Music
+# Exploring: Q1
 
 ## Row
-Exploring how key audio features and the relationship between energy and loudness shifted across the 2010s.
 
-## Row
+::: {.panel-tabset}
+
+### Feature Trends
 
 ```{python}
-#| title: "Cumulative Point Change from 2010"
 cols = ["dnce", "nrgy", "val", "acous", "spch"]
 yearly = song.groupby("year")[cols].mean()
 change = yearly - yearly.iloc[0]
 
-fig = px.line(change, markers=True, labels={"value": "Change since 2010 (points)", "year": "Year"})
+fig = px.line(change, markers=True, title="Cumulative Point Change from 2010").update_layout(xaxis_title="Year", yaxis_title="Change since 2010 (points)")
 fig.show()
 ```
 
-## Row 
-
-::: {.card title="Energy vs. Loudness"}
-
-::: {.panel-tabset}
-
-### Yearly
+### Energy vs. Loudness
 
 ```{python}
-avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()
-avg["s"] = 1
-r = avg["dB"].corr(avg["nrgy"])
-title = f"Energy vs. Loudness (r = {r:.2f} across yearly averages)"
+avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()   # yearly averages
+r = avg["dB"].corr(avg["nrgy"])                                 # correlation across the yearly averages
 
-fig = px.scatter(
-    avg, x="dB", y="nrgy", color="year", size="s", size_max=12, hover_data=["year"], 
-    color_continuous_scale="Blues", range_color=[2005, 2019],
-    title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
-)
-fig.show()
+@interact(view=["Yearly averages", "Individual songs"])
+def scatter_chart(view="Yearly averages"):
+    title = f"Energy vs. Loudness (r = {r:.2f} across yearly averages)"
+
+    if view == "Yearly averages":
+        fig = px.scatter(
+            avg, x="dB", y="nrgy", text="year", color="year",
+            color_continuous_scale="Blues", range_color=[2005, 2019],
+            title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+        ).update_traces(textposition="top center", marker=dict(size=12))
+    else:
+        fig = px.scatter(
+            song, x="dB", y="nrgy", color="year", opacity=0.6,
+            color_continuous_scale="Blues", range_color=[2005, 2019],
+            hover_data=["title", "artist"],
+            title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+        )
+    fig.show()
 ```
-
-### Individual Songs
-
-```{python}
-fig = px.scatter(
-    song, x="dB", y="nrgy", color="year", opacity=0.6,
-    color_continuous_scale="Blues", range_color=[2005, 2019],
-    hover_data=["title", "artist"],
-    title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
-)
-fig
-```
-:::
 :::
 
 # Exploring: Q2
@@ -218,7 +176,7 @@ fig
 features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
 genre_means = song.groupby('top genre')[features].mean()
 
-@widgets.interact(chosen_features = widgets.SelectMultiple(options=audio_features, value=tuple(audio_features), description="Features")
+@widgets.interact(chosen_features = widgets.SelectMultiple(options=features, value=tuple(features), description="Features")
     )
 
 def heatmap_by_choice(chosen_features):
@@ -263,6 +221,8 @@ The charts shows that the Folk / Country genre is the most popular and that the 
 song_parallel = song.copy()
 
 features_pop = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous', 'pop']
+
+song_parallel['broad genre'] = song_parallel['top genre'].map(genre_mapping)
 
 # function to create parallel coordinates graph
 def parallel_genre_graph(view):
