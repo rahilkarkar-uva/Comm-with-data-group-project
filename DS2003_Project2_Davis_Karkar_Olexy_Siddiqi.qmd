@@ -34,6 +34,26 @@ from ipywidgets import interact, widgets
 
 song = pd.read_csv("C:/Users/charl/Desktop/DS 2003 Labs/top10s.csv", encoding="cp1252")
 
+#| title: "Musical Characteristic Averages"
+feature_cols = ["nrgy", "dnce", "val", "acous", "spch"]
+means = (
+    song[feature_cols]
+    .mean()
+    .reset_index()
+    .rename(columns={"index": "feature", 0: "mean_val"})
+    .sort_values("mean_val", ascending=True)
+)
+
+fig = px.bar(
+    means,
+    x="mean_val",
+    y="feature",
+    orientation="h",
+    height=220,
+    title="2010–2019 Average Audio Profile",
+    labels={"mean_val": "Mean Value", "feature": "Feature"},
+)
+fig.show()
 ```
 :::
 
@@ -123,48 +143,57 @@ fig.show()
 ```
 :::
 
-# Exploring: Q1
+# Evolution of Popular Music
+
+## Row
+Exploring how key audio features and the relationship between energy and loudness shifted across the 2010s.
 
 ## Row
 
-::: {.panel-tabset}
-
-### Feature Trends
-
 ```{python}
+#| title: "Cumulative Point Change from 2010"
 cols = ["dnce", "nrgy", "val", "acous", "spch"]
 yearly = song.groupby("year")[cols].mean()
 change = yearly - yearly.iloc[0]
 
-fig = px.line(change, markers=True, title="Cumulative Point Change from 2010").update_layout(xaxis_title="Year", yaxis_title="Change since 2010 (points)")
+fig = px.line(change, markers=True, labels={"value": "Change since 2010 (points)", "year": "Year"})
 fig.show()
 ```
 
-### Energy vs. Loudness
+## Row 
+
+::: {.card title="Energy vs. Loudness"}
+
+::: {.panel-tabset}
+
+### Yearly
 
 ```{python}
-avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()   # yearly averages
-r = avg["dB"].corr(avg["nrgy"])                                 # correlation across the yearly averages
+avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()
+avg["s"] = 1
+r = avg["dB"].corr(avg["nrgy"])
+title = f"Energy vs. Loudness (r = {r:.2f} across yearly averages)"
 
-@interact(view=["Yearly averages", "Individual songs"])
-def scatter_chart(view="Yearly averages"):
-    title = f"Energy vs. Loudness (r = {r:.2f} across yearly averages)"
-
-    if view == "Yearly averages":
-        fig = px.scatter(
-            avg, x="dB", y="nrgy", text="year", color="year",
-            color_continuous_scale="Blues", range_color=[2005, 2019],
-            title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
-        ).update_traces(textposition="top center", marker=dict(size=12))
-    else:
-        fig = px.scatter(
-            song, x="dB", y="nrgy", color="year", opacity=0.6,
-            color_continuous_scale="Blues", range_color=[2005, 2019],
-            hover_data=["title", "artist"],
-            title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
-        )
-    fig.show()
+fig = px.scatter(
+    avg, x="dB", y="nrgy", color="year", size="s", size_max=12, hover_data=["year"], 
+    color_continuous_scale="Blues", range_color=[2005, 2019],
+    title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+)
+fig.show()
 ```
+
+### Individual Songs
+
+```{python}
+fig = px.scatter(
+    song, x="dB", y="nrgy", color="year", opacity=0.6,
+    color_continuous_scale="Blues", range_color=[2005, 2019],
+    hover_data=["title", "artist"],
+    title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+)
+fig
+```
+:::
 :::
 
 # Exploring: Q2
