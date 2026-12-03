@@ -94,6 +94,7 @@ genre_groups = {
 
 song_new = song.copy()
 
+#mapping individual subgenres to broader genre categories
 genre_mapping = {}
 
 for broad_genre, subgenres in genre_groups.items():
@@ -104,11 +105,8 @@ song_new['broad genre'] = song_new['top genre'].map(genre_mapping)
 
 features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
 
-broad_genre_means = song_new.groupby('broad genre')[features].mean()
+broad_genre_means = song_new.groupby('broad genre')[features].mean() #calculating the mean bpm for each broader genre
 
-genre_standardized = (
-    broad_genre_means - broad_genre_means.mean()
-) / broad_genre_means.std()
 
 broad_genre_means = broad_genre_means.reset_index()
 
@@ -117,7 +115,7 @@ fig = px.bar(
     x='broad genre',
     y='bpm',
     height = 500, 
-    title= "Average Tempo Level Across Broad Genres"
+    title="Average Tempo Level Across Broad Genres"
 ).update_xaxes(title_text='Broad Genre', tickangle=-60, tickfont=dict(size=9), automargin=True)
 
 fig.show()
@@ -198,8 +196,9 @@ fig
 # Determine which audio features most effectively separate genres. Which features show the largest differences between genres? Which genres exhibit similar combinations of energy, danceability, and tempo?
 
 features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
-genre_means = song.groupby('top genre')[features].mean()
+genre_means = song.groupby('top genre')[features].mean() #calculating means of audio features per each genre
 
+#user can choose from at least 2 different audio features to filter the heatmap and compare distributions 
 @widgets.interact(chosen_features = widgets.SelectMultiple(options=features, value=tuple(features), description="Features")
     )
 
@@ -208,6 +207,7 @@ def heatmap_by_choice(chosen_features):
         print("Select at least two audio features.")
         return
 
+#standardizing values to z scores to see meanignful differences across all audio features since each featurs has a different range of values
     features_selected = list(chosen_features)
     means_selected = genre_means[features_selected]
     standardization = ((means_selected - means_selected.mean())/ means_selected.std()).T
@@ -220,6 +220,7 @@ def heatmap_by_choice(chosen_features):
         height=450,
         margin=dict(l=100, r=100, t=50, b=100),
         font=dict(size=12),
+        title="Heatmap of Audio Features (Z-score) vs. Musical Genres",
         title_x = 0.5
     ).update_xaxes(tickangle=-60, tickfont=dict(size=9), automargin=True
     ).update_yaxes(tickfont=dict(size=12), automargin=True)
@@ -250,13 +251,13 @@ song_parallel['broad genre'] = song_parallel['top genre'].map(genre_mapping)
 
 # function to create parallel coordinates graph
 def parallel_genre_graph(view):
-
+# conditional for interaction to chose which layout viewer desires: Subgenres Comparison or Broader Genre Comparison
     if view == 'Subgenre Comparisons':
 
         # select a broad genre
         def plot_subgenres(broad_genre):
 
-            subset = song_parallel[song_parallel['broad genre'] == broad_genre]
+            subset = song_parallel[song_parallel['broad genre'] == broad_genre] #filtering data to broad genre chosen by interaction
 
             # calculate average audio features for each subgenre
             genre_avg = (
