@@ -62,7 +62,66 @@ fig.show()
 ### Q2
 
 ::: {.card title="What makes a song popular?"}
-Static Graph 2 will go here.
+```{python}
+import plotly.io as pio
+from IPython.display import HTML
+
+# Draws a Plotly chart once the page has finished loading. Charts drawn while the
+# dashboard is still loading can come out with squashed legends, sliders and
+# dropdowns, because Plotly measures its text before the page is ready.
+def show_after_load(fig, div_id):
+    height = fig.layout.height or 450
+    return HTML(f"""
+<div id="{div_id}" style="width:100%; height:{height}px;"></div>
+<script>
+window.addEventListener("load", function () {{
+  var spec = {pio.to_json(fig)};
+  Plotly.newPlot("{div_id}", spec.data, spec.layout, {{responsive: true}});
+}});
+</script>
+""")
+
+# Popularity edge = a song's Spotify score minus the median score of the top songs from its year.
+# Spotify's score favors recent plays, so edge lets a 2010 hit and a 2019 hit be compared fairly.
+q2_features = {
+    "nrgy": "Energy",
+    "dnce": "Danceability",
+    "val": "Mood (valence)",
+    "acous": "Acousticness",
+    "live": "Liveness",
+    "spch": "Speechiness",
+}
+
+pop_songs = song.copy()
+pop_songs["edge"] = pop_songs["pop"] - pop_songs.groupby("year")["pop"].transform("median")
+pop_songs = pop_songs[pop_songs["pop"] > 0]  # 4 hits have a score of 0, which looks like a data error, so they are left out
+
+edge_corr = (
+    pd.DataFrame({
+        "feature": list(q2_features.values()),
+        "r": [round(pop_songs[col].corr(pop_songs["edge"]), 2) + 0.0 for col in q2_features],
+    })
+    .sort_values("r")
+)
+
+fig = px.bar(
+    edge_corr,
+    x="r",
+    y="feature",
+    orientation="h",
+    text="r",
+    height=300,
+    title="Sound Barely Predicts a Hit's Popularity",
+    labels={"r": "Correlation with popularity edge (r, from −1 to 1)", "feature": "Audio Feature"},
+).update_traces(
+    texttemplate="%{text:+.2f}", textposition="outside", cliponaxis=False
+).update_xaxes(
+    range=[-1, 1], zeroline=True, zerolinecolor="gray", zerolinewidth=1
+)
+show_after_load(fig, "q2-about-chart")
+```
+
+Popularity edge is a song's Spotify score minus the median score of the top songs from its year. No audio feature comes close to predicting it: every correlation is within 0.07 of zero.
 :::
 
 ## Row
@@ -229,6 +288,186 @@ Songs from different years overlap heavily in the individual chart, which shows 
 :::
 
 # Song Popularity
+How are a song's audio features associated with its popularity edge? Popularity edge is a song's Spotify score minus the median score of the top songs from its year, so a hit from 2010 and a hit from 2019 are compared fairly.
+
+## Row
+
+```{python}
+#| title: "Hits That Beat Their Year vs. Hits That Fell Short"
+import numpy as np
+import plotly.graph_objects as go
+
+q2_cols = list(q2_features)
+q2_names = list(q2_features.values())
+q2_thresholds = [0, 5, 10, 15]
+
+# average audio profile of songs that beat / fell short of their year's median by at least t points
+def group_means(t):
+    if t == 0:
+        beat = pop_songs[pop_songs["edge"] > 0]
+        short = pop_songs[pop_songs["edge"] < 0]
+    else:
+        beat = pop_songs[pop_songs["edge"] >= t]
+        short = pop_songs[pop_songs["edge"] <= -t]
+    return beat[q2_cols].mean().tolist(), short[q2_cols].mean().tolist(), len(beat), len(short)
+
+# gray line joining the two dots for each feature
+def connector(beat_vals, short_vals):
+    xs, ys = [], []
+    for b, s, name in zip(beat_vals, short_vals, q2_names):
+        xs += [s, b, None]
+        ys += [name, name, None]
+    return xs, ys
+
+# warning shown on the chart when the top group gets small
+def small_group_note(n_beat):
+    if n_beat >= 30:
+        return []
+    return [dict(
+        text=f"Only {n_beat} songs beat their year by this much, so treat these gaps with caution.",
+        xref="paper", yref="paper", x=1, y=1.12, showarrow=False, xanchor="right", yanchor="middle",
+        font=dict(size=12, color="#EF553B"),
+    )]
+
+# slider: each step recomputes both groups for a bigger threshold
+steps = []
+for t in q2_thresholds:
+    b, s, nb, ns = group_means(t)
+    lx, ly = connector(b, s)
+    steps.append(dict(
+        method="update",
+        label="Any amount" if t == 0 else f"{t}+ points",
+        args=[
+            {"x": [lx, s, b], "y": [ly, q2_names, q2_names],
+             "name": ["", f"Fell short (n={ns})", f"Beat their year (n={nb})"]},
+            {"annotations": small_group_note(nb)},
+        ],
+    ))
+
+beat_vals, short_vals, n_beat, n_short = group_means(0)
+line_x, line_y = connector(beat_vals, short_vals)
+
+dumbbell = go.Figure([
+    go.Scatter(
+        x=line_x, y=line_y, mode="lines",
+        line=dict(color="lightgray", width=3), hoverinfo="skip", showlegend=False,
+    ),
+    go.Scatter(
+        x=short_vals, y=q2_names, mode="markers", name=f"Fell short (n={n_short})",
+        marker=dict(color="#EF553B", size=12),
+        hovertemplate="%{y}: %{x:.1f}<extra>Fell short</extra>",
+    ),
+    go.Scatter(
+        x=beat_vals, y=q2_names, mode="markers", name=f"Beat their year (n={n_beat})",
+        marker=dict(color="#636efa", size=12),
+        hovertemplate="%{y}: %{x:.1f}<extra>Beat their year</extra>",
+    ),
+]).update_layout(
+    height=480,
+    xaxis=dict(title="Average feature value (0–100 scale)", range=[0, 100]),
+    yaxis=dict(title=None, categoryorder="array", categoryarray=q2_names[::-1]),
+    legend=dict(orientation="h", x=0, y=1.12),
+    sliders=[dict(
+        active=0, steps=steps, pad=dict(t=60), x=0.03, len=0.92,
+        currentvalue=dict(prefix="Beat or fell short of their year's median by: "),
+    )],
+    margin=dict(t=70, b=40),
+)
+show_after_load(dumbbell, "q2-dumbbell")
+```
+
+## Row
+
+::: {.card title="How to Read This Chart"}
+Each row is one audio feature, measured on the same 0 to 100 scale. The blue dot is the average for hits that beat the typical top song from their year (positive popularity edge), and the red dot is the average for hits that fell short (negative edge). The longer the gray line between them, the more that feature differs between the two groups.
+
+Drag the slider to compare only songs that beat or fell short of their year's median by at least 5, 10 or 15 points. This shows whether the biggest over-performers sound different from the biggest under-performers, which a single static chart can't show. The legend gives the number of songs in each group, and a warning appears when the top group gets small. Four songs with a Spotify score of 0 are left out, since a 0 for a top hit points to a data error.
+:::
+
+::: {.card title="Takeaways"}
+With the slider at "Any amount," 286 hits beat their year and 284 fell short, and the two groups sound almost the same. No feature differs by more than 2.4 points out of 100 (the largest gap is energy: 69.1 vs. 71.6).
+
+At 10+ points (82 vs. 135 songs), a pattern appears: the biggest over-performers averaged 5.2 points less energy and 6.5 points more acousticness. At 15+ points the gaps grow, but only 16 songs remain in the top group, too few to trust. For most hits, sound does not separate the songs that stayed popular from the ones that faded.
+:::
+
+## Row
+
+```{python}
+#| title: "One Audio Feature vs. Popularity Edge"
+# best-fit line for the chosen feature
+def trend(col):
+    slope, intercept = np.polyfit(pop_songs[col], pop_songs["edge"], 1)
+    xs = np.array([pop_songs[col].min(), pop_songs[col].max()])
+    return xs.tolist(), (slope * xs + intercept).tolist()
+
+def scatter_title(col):
+    r = round(pop_songs[col].corr(pop_songs["edge"]), 2) + 0.0  # + 0.0 turns -0.00 into 0.00
+    return f"{q2_features[col]} vs. Popularity Edge (r = {r:+.2f})"
+
+# dropdown: swap the feature on the x-axis, the trend line and the r in the title
+buttons = []
+for col, name in q2_features.items():
+    bx, by = trend(col)
+    buttons.append(dict(
+        method="update",
+        label=name,
+        args=[
+            {"x": [pop_songs[col].tolist(), bx], "y": [pop_songs["edge"].tolist(), by]},
+            {"title.text": scatter_title(col), "xaxis.title.text": f"{name} (0–100)"},
+        ],
+    ))
+
+q2_first = q2_cols[0]
+tx, ty = trend(q2_first)
+
+scatter = go.Figure([
+    go.Scatter(
+        x=pop_songs[q2_first], y=pop_songs["edge"], mode="markers", name="Songs",
+        marker=dict(color="#636efa", size=7, opacity=0.35),
+        customdata=pop_songs[["title", "artist", "year"]].values,
+        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]} (%{customdata[2]})"
+                      "<br>Feature value: %{x}<br>Popularity edge: %{y:+.1f}<extra></extra>",
+    ),
+    go.Scatter(
+        x=tx, y=ty, mode="lines", name="Trend line",
+        line=dict(color="black", width=2), hoverinfo="skip",
+    ),
+]).update_layout(
+    height=520,
+    title=scatter_title(q2_first),
+    xaxis=dict(title=f"{q2_features[q2_first]} (0–100)", range=[0, 100]),
+    yaxis=dict(title="Popularity edge (points vs. year's median)"),
+    updatemenus=[dict(
+        buttons=buttons, direction="down", showactive=True,
+        x=1, xanchor="right", y=1.18, yanchor="top",
+    )],
+    annotations=[dict(
+        text="Audio feature:", xref="paper", yref="paper", x=0.83, xanchor="right",
+        y=1.16, yanchor="top", showarrow=False,
+    )],
+    shapes=[dict(
+        type="line", xref="paper", x0=0, x1=1, y0=0, y1=0,
+        line=dict(color="gray", width=1),
+    )],
+    legend=dict(orientation="h", x=0, y=-0.18),
+    margin=dict(t=90),
+)
+show_after_load(scatter, "q2-scatter")
+```
+
+## Row
+
+::: {.card title="How to Read This Chart"}
+Each dot is one song. The horizontal axis is the audio feature picked in the dropdown, and the vertical axis is the song's popularity edge. The gray line at zero is the typical top song of its year: dots above it beat their year, and dots below it fell short. The black line is the best-fit trend, and the r in the title says how strongly the feature and edge move together (near 0 means no relationship).
+
+Use the dropdown to switch features. Dots are see-through so dense areas look darker; drag to zoom into a region, double-click to reset, and hover over a dot to see the song, artist and year.
+:::
+
+::: {.card title="Takeaways"}
+Every feature gives a nearly flat cloud. The correlations run from −0.07 (speechiness) to +0.03 (danceability and mood), so knowing how a hit sounds tells you almost nothing about whether it beat its year.
+
+Combined with the chart above, the answer to "what makes a song popular?" is that, among the decade's hits, sound is not what sets the most popular ones apart. The difference lies in things these audio features don't measure. These charts show associations, not causes.
+:::
 
 # Artist Popularity
 
