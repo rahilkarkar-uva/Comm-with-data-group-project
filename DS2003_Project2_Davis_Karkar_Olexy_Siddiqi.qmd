@@ -32,7 +32,8 @@ import pandas as pd
 import plotly.express as px
 from ipywidgets import interact, widgets
 
-song = pd.read_csv("C:/Users/charl/Desktop/DS 2003 Labs/top10s.csv", encoding="cp1252")
+song = pd.read_csv("top10s.csv", encoding="latin-1")
+song = song[song["bpm"] > 0]
 
 #| title: "Musical Characteristic Averages"
 feature_cols = ["nrgy", "dnce", "val", "acous", "spch"]
@@ -132,53 +133,106 @@ Exploring how key audio features and the relationship between energy and loudnes
 #| title: "Cumulative Point Change from 2010"
 cols = ["dnce", "nrgy", "val", "acous", "spch"]
 yearly = song.groupby("year")[cols].mean()
-change = yearly - yearly.iloc[0]
+change = (yearly - yearly.iloc[0]).rename(columns={
+    "dnce": "Danceability", "nrgy": "Energy", "val": "Valence",
+    "acous": "Acousticness", "spch": "Speechiness"})
 
-fig = px.line(change, markers=True, labels={"value": "Change since 2010 (points)", "year": "Year"})
+fig = px.line(change, markers=True, 
+    labels={"value": "Change since 2010 (points)", "year": "Year"}
+).update_layout(
+    legend=dict(
+        x=0.01, y=0.99, xanchor="left", yanchor="top",
+        bgcolor="rgba(255,255,255,0.85)",
+        font=dict(size=14),
+        entrywidthmode="pixels", entrywidth=150
+    )
+).for_each_trace(
+    lambda t: t.update(
+        text=[""] * (len(change) - 1) + [t.name], 
+        mode="lines+markers+text",
+        textposition="middle right",
+        textfont=dict(size=14, color=t.line.color),  
+        cliponaxis=False                              
+    )
+).update_layout(
+    showlegend=True,
+    margin=dict(r=130)
+)
 fig.show()
 ```
+
+## Row
+
+::: {.card title="How to Read This Chart"}
+This chart shows how much each musical characteristic has moved since 2010. The horizontal axis is the year, and the vertical axis is the change in that year's average value compared with the 2010 average, measured in points. Every line starts at zero in 2010, so a line above zero means the characteristic is higher than it was in 2010, and a line below zero means it is lower.
+
+Each colored line is one characteristic. The steeper a line, the faster that characteristic changed, and the farther a line ends from zero, the larger its total change over the decade. Because these characteristics are all measured on the same 0 to 100 scale, a 5-point change means about the same amount for each one, so the lines can be compared directly. Tempo and loudness are left out since they use different units.
+:::
+
+::: {.card title="Takeaways"}
+Between 2010 and 2019, energy changed the most, falling by about 13.1 points. Acousticness moved the other way, rising by about 10.1 points, while speechiness stayed close to zero.
+
+Several lines move in a steady direction instead of bouncing around, which suggests real shifts in the sound of popular songs and not just random variation. Each year has only about 60 songs, though, so small year-to-year wiggles can be noise. These changes describe how the songs on the list differ from year to year, not why those differences happened.
+:::
 
 ## Row 
 
 ::: {.card title="Energy vs. Loudness"}
-
-::: {.panel-tabset}
-
-### Yearly
-
 ```{python}
 avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()
-avg["s"] = 1
-r = avg["dB"].corr(avg["nrgy"])
-title = f"Energy vs. Loudness (r = {r:.2f} across yearly averages)"
+r_avg = avg["dB"].corr(avg["nrgy"])
 
 fig = px.scatter(
-    avg, x="dB", y="nrgy", color="year", size="s", size_max=12, hover_data=["year"], 
+    avg, x="dB", y="nrgy", color="year", text="year",
     color_continuous_scale="Blues", range_color=[2005, 2019],
-    title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+    title=f"Yearly Averages (r = {r_avg:.2f})", labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+).update_traces(
+    textposition="top center", marker=dict(size=12)
+).update_layout(
+    coloraxis_showscale=False
 )
 fig.show()
 ```
 
-### Individual Songs
+:::
 
+::: {.card title="Energy vs. Loudness: Individual Songs"}
 ```{python}
+r_song = song["dB"].corr(song["nrgy"])
+
 fig = px.scatter(
     song, x="dB", y="nrgy", color="year", opacity=0.6,
     color_continuous_scale="Blues", range_color=[2005, 2019],
     hover_data=["title", "artist"],
-    title=title, labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+    title=f"Individual Songs (r = {r_song:.2f})", labels={"dB": "Loudness (dB)", "nrgy": "Energy", "year": "Year"},
 )
-fig
+fig.show()
 ```
 :::
+
+## Row
+
+::: {.card title="How to Read These Charts"}
+Both charts plot loudness (dB) on the x-axis and energy on the y-axis, so a dot farther to the right is a louder song or year and a dot higher up is a more energetic one. The shade of blue shows the year, with lighter dots from the early 2010s and darker dots from the late 2010s.
+
+In the yearly chart, each dot is the average of all songs from one year, and the label gives the year. Follow the dots from 2010 to 2019 to see which way the typical popular song moved. In the individual songs chart, each dot is one song, and hovering over it shows the title, artist, and year. Overlapping dots look darker.
+
+The title of each chart reports a correlation (r). A value near 1 means loudness and energy rise together, a value near 0 means they aren't related, and a negative value means that one rises as the other falls. The first r uses only the 10 yearly averages, and the second uses every song.
 :::
 
-# Exploring: Q2
+::: {.card title="Takeaways"}
+In the individual songs chart, the dots slope upward from lower left to upper right, so louder songs tend to be more energetic. This is a clear positive relationship, and the correlation in the chart title puts a number on it.
 
-# Exploring: Q3
+From 2010 to 2019, the yearly averages moved toward quieter and lower-energy songs. Because the yearly correlation rests on only 10 points, treat it as a description of the trend and not as proof of anything.
 
-# Exploring Q4
+Songs from different years overlap heavily in the individual chart, which shows that songs within any one year vary far more than the yearly averages shift. The typical song changed a little over the decade, but popular songs of every year still range from quiet and mellow to loud and energetic. These charts show that loudness and energy move together, not that one causes the other.
+:::
+
+# Song Popularity
+
+# Artist Popularity
+
+# Music Genres
 
 ::: {.columns}
 
