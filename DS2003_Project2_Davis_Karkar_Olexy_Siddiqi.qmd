@@ -129,7 +129,36 @@ Popularity edge is a song's Spotify score minus the median score of the top song
 ### Q3
 
 ::: {.card title="What makes an artist popular?"}
-Static Graph 3 will go here.
+```{python}
+import plotly.graph_objects as go
+
+# Popularity edge = a song's Spotify score minus the median score of the top songs from its year.
+GREEN, ORANGE, GRAY, INK = "#0B8457", "#D9480F", "#A8AFB8", "#1F2328"
+
+q3 = song[song["pop"] > 0].copy()                                       # leave out the 0 scores
+q3 = q3.sort_values("year").drop_duplicates(["title", "artist"])         # count each song once
+q3["edge"] = q3["pop"] - q3.groupby("year")["pop"].transform("median")
+
+artists = (q3.groupby("artist")
+             .agg(songs=("edge", "size"), edge=("edge", "median"))
+             .reset_index())
+
+groups = pd.cut(artists["songs"], [0, 1, 2, 4, 8, 20], labels=["1", "2", "3–4", "5–8", "9+"])
+by_group = artists.groupby(groups, observed=True)["edge"].median().reset_index()
+
+fig = px.bar(
+    by_group, x="songs", y="edge", text="edge", height=300,
+    title="More Hits Don't Make an Artist More Popular",
+    labels={"songs": "Number of songs an artist has on the list", "edge": "Typical popularity edge"},
+).update_traces(
+    texttemplate="%{text:+.1f}", textposition="outside", cliponaxis=False
+).update_yaxes(
+    range=[-12, 12], zeroline=True, zerolinecolor="gray", zerolinewidth=1
+)
+show_after_load(fig, "q3-about-chart")
+```
+
+Each bar is the typical artist with that many songs on the list. Every bar sits within about one point of zero, so artists who chart more often are not more popular.
 :::
 
 ### Q4
@@ -470,6 +499,90 @@ Combined with the chart above, the answer to "what makes a song popular?" is tha
 :::
 
 # Artist Popularity
+How does an artist's chart track record relate to their popularity? Popularity edge is a song's Spotify score minus the median score of the top songs from its year, so artists from 2010 and 2019 are compared fairly.
+
+## Row
+
+```{python}
+#| title: "How Consistent Are Top and Bottom Artists?"
+ranked = artists[artists["songs"] >= 3].sort_values(["edge", "songs"], ascending=False)
+third = len(ranked) // 3
+tier = {a: GREEN for a in ranked["artist"][:third]} | {a: ORANGE for a in ranked["artist"][-third:]}
+
+views = {
+    "Top 8 vs bottom 8": list(ranked["artist"][:8]) + list(ranked["artist"][-8:]),
+    "Top 15":            list(ranked["artist"][:15]),
+    "Bottom 15":         list(ranked["artist"][-15:]),
+    "Most hits":         list(ranked.sort_values("songs", ascending=False)["artist"][:12]),
+}
+
+def view_traces(names, show):
+    rows = q3[q3["artist"].isin(names)]
+    out = []
+    for color in [GREEN, GRAY, ORANGE]:
+        who = [a for a in names if tier.get(a, GRAY) == color]
+        if not who:
+            continue
+        # shaded bar = middle 50% of each artist's songs
+        bx, by = [], []
+        for a in who:
+            e = rows.loc[rows["artist"] == a, "edge"]
+            bx += [e.quantile(.25), e.quantile(.75), None]; by += [a, a, None]
+        out.append(go.Scatter(x=bx, y=by, mode="lines", visible=show, hoverinfo="skip",
+                              line=dict(color=color, width=14), opacity=0.25))
+        pts = rows[rows["artist"].isin(who)]
+        out.append(go.Scatter(
+            x=pts["edge"], y=pts["artist"], mode="markers", visible=show,
+            marker=dict(size=9, color=color, line=dict(width=0.6, color="white")),
+            customdata=pts[["title", "year", "pop"]],
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Spotify score: "
+                          "%{customdata[2]}<br>Popularity edge: %{x:+.0f}<extra></extra>"))
+    med = rows.groupby("artist")["edge"].median().reindex(names)
+    out.append(go.Scatter(x=med.values, y=med.index, mode="markers", visible=show,
+                          marker=dict(symbol="line-ns", size=18, line=dict(width=3, color=INK)),
+                          hovertemplate="%{y}: median %{x:+.0f}<extra></extra>"))
+    return out
+
+fig = go.Figure()
+spans, buttons = [], []
+for i, (label, names) in enumerate(views.items()):
+    start = len(fig.data)
+    for tr in view_traces(names, i == 0):
+        _ = fig.add_trace(tr)
+    spans.append((start, len(fig.data), names))
+for label, (s, e, names) in zip(views, spans):
+    vis = [s <= k < e for k in range(len(fig.data))]
+    buttons.append(dict(label=label, method="update",
+                        args=[{"visible": vis},
+                              {"yaxis.categoryarray": names[::-1],
+                               "height": max(380, 32 * len(names) + 140)}]))
+
+first = list(views.values())[0]
+_ = fig.add_vline(x=0, line_color="#8A929C", line_dash="dot")
+_ = fig.update_layout(
+    title="Top Artists' Songs Are More Consistent",
+    xaxis_title="Popularity edge of each song", height=32 * len(first) + 140,
+    showlegend=False, margin=dict(t=90, l=10),
+    yaxis=dict(categoryorder="array", categoryarray=first[::-1]),
+    updatemenus=[dict(buttons=buttons, direction="down", x=1, xanchor="right", y=1.02, yanchor="bottom")],
+    annotations=[dict(text="View:", x=0.74, xref="paper", y=1.035, yref="paper", yanchor="bottom", showarrow=False, xanchor="right")])
+_ = fig.update_xaxes(range=[-65, 25])
+show_after_load(fig, "q3-strip")
+```
+
+## Row {height=300px}
+
+::: {.card title="How to Read This Chart"}
+Each row is an artist with at least 3 songs on the list, and each dot is one of their songs. The black line is the artist's median song, and the shaded bar covers the middle half of their songs: a shorter bar means more consistent songs. Green artists are the top third by median edge, orange the bottom third. The dotted line at zero is the typical top song of its year.
+
+Use the View menu to switch between groups. Pick "Most hits" to see the artists who charted most often. Hover over a dot to see the song, its year and its raw Spotify score.
+:::
+
+::: {.card title="Takeaways"}
+Hit count doesn't separate popular artists: the "Most hits" view mixes green and orange artists, and across all 183 artists the rank correlation between number of songs and popularity edge is 0.02.
+
+What does separate them is consistency. Top-third artists' songs have a typical spread of 8 points, against 12 for the bottom third, and their worst songs fall far less below their year (−8 vs −23.5). Popular artists rarely flop. This shows an association, not a cause.
+:::
 
 # Music Genres
 
