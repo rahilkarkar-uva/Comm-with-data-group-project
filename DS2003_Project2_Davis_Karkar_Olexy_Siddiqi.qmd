@@ -10,13 +10,13 @@ jupyter: ds2003-venv
 
 # About
 
-## Row
+## Row {height=130px}
 
 ::: {.card title="Dataset Overview"}
 This dashboard allows viewers to explore a dataset derived from Kaggle detailing the top songs on Spotify (based on Billboard rankings) from 2010 to 2019. The dataset contains 603 observations and 14 variables measuring song features like danceability, energy, loudness, acousticness, and tempo. 
 :::
 
-## Row
+## Row {height=170px}
 
 ::: {.card title="Project Goals"}
 Our goal of the dashboard was to explore the trends in the musical characteristics of popular songs from different years across the 2010s. We more specifically wanted to investigate how characteristics of successful songs vary over time, artists, and genres to better understand the music and entertainment industry with the last 10 years. We lloked at the evolution of different genres and artists, as well as what defines popularity in the industry. 
