@@ -124,8 +124,6 @@ fig.show()
 :::
 
 # Evolution of Popular Music
-
-## Row
 Exploring how key audio features and the relationship between energy and loudness shifted across the 2010s.
 
 ## Row
