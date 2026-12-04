@@ -219,32 +219,36 @@ Exploring how key audio features and the relationship between energy and loudnes
 
 ```{python}
 #| title: "Cumulative Point Change from 2010"
+import plotly.graph_objects as go
 cols = ["dnce", "nrgy", "val", "acous", "spch"]
 yearly = song.groupby("year")[cols].mean()
 change = (yearly - yearly.iloc[0]).rename(columns={
-    "dnce": "Danceability", "nrgy": "Energy", "val": "Valence",
-    "acous": "Acousticness", "spch": "Speechiness"})
+    "dnce": "Dance",
+    "nrgy": "Energy",
+    "val": "Valence",
+    "acous": "Acoustic",
+    "spch": "Speech",
+})
 
 fig = px.line(change, markers=True, 
     labels={"value": "Change since 2010 (points)", "year": "Year"}
 ).update_layout(
-    legend=dict(
-        x=0.01, y=0.99, xanchor="left", yanchor="top",
-        bgcolor="rgba(255,255,255,0.85)",
-        font=dict(size=14),
-        entrywidthmode="pixels", entrywidth=150
-    )
-).for_each_trace(
-    lambda t: t.update(
-        text=[""] * (len(change) - 1) + [t.name], 
-        mode="lines+markers+text",
-        textposition="middle right",
-        textfont=dict(size=14, color=t.line.color),  
-        cliponaxis=False                              
-    )
-).update_layout(
-    showlegend=True,
-    margin=dict(r=130)
+    margin=dict(l=50, r=20, t=25, b=40),
+    legend=go.layout.Legend(
+        x=0.01,
+        y=0.985,
+        xanchor="left",
+        yanchor="top",
+        bgcolor="rgba(255, 255, 255, 0.7)",
+        borderwidth=0,
+        font=dict(size=11),
+        itemwidth=40,
+        tracegroupgap=2,
+        title=go.layout.legend.Title(
+            text="Features (toggle)",
+            font=dict(size=11),
+        ),
+    ),
 )
 fig.show()
 ```
