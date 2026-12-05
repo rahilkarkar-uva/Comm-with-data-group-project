@@ -64,6 +64,7 @@ fig.show()
 ::: {.card title="What makes a song popular?"}
 ```{python}
 import plotly.io as pio
+import plotly.graph_objects as go
 from IPython.display import HTML
 
 # Draws a Plotly chart once the page has finished loading. Charts drawn while the
@@ -80,6 +81,14 @@ window.addEventListener("load", function () {{
 }});
 </script>
 """)
+
+# Q2 colors: green = beat its year, orange = fell short (same meaning as on the Artist page)
+Q2_GREEN, Q2_ORANGE, Q2_GRAY, Q2_INK, Q2_BAR = "#0B8457", "#D9480F", "#A8AFB8", "#1F2328", "#4A5568"
+Q2_LAYOUT = dict(
+    template="plotly_white",
+    font=dict(size=13, color=Q2_INK),
+    hoverlabel=dict(bgcolor="white", font_size=13),
+)
 
 # Popularity edge = a song's Spotify score minus the median score of the top songs from its year.
 # Spotify's score favors recent plays, so edge lets a 2010 hit and a 2019 hit be compared fairly.
@@ -104,24 +113,38 @@ edge_corr = (
     .sort_values("r")
 )
 
-fig = px.bar(
-    edge_corr,
-    x="r",
-    y="feature",
-    orientation="h",
-    text="r",
-    height=300,
-    title="Sound Barely Predicts a Hit's Popularity",
-    labels={"r": "Correlation with popularity edge (r, from −1 to 1)", "feature": "Audio Feature"},
-).update_traces(
-    texttemplate="%{text:+.2f}", textposition="outside", cliponaxis=False
-).update_xaxes(
-    range=[-1, 1], zeroline=True, zerolinecolor="gray", zerolinewidth=1
+fig = go.Figure(go.Bar(
+    x=edge_corr["r"], y=edge_corr["feature"], orientation="h",
+    marker=dict(color=Q2_BAR), width=0.55,
+    text=[f"{r:+.2f}" for r in edge_corr["r"]], textposition="outside", cliponaxis=False,
+    hovertemplate="%{y}: r = %{x:+.2f}<extra></extra>",
+)).update_layout(
+    **Q2_LAYOUT,
+    height=320,
+    margin=dict(t=40, b=50, l=10, r=20),
+    xaxis=dict(
+        title="Correlation with popularity edge (r)", range=[-1, 1],
+        tickvals=[-1, -0.5, 0, 0.5, 1], ticktext=["−1", "−0.5", "0", "+0.5", "+1"],
+        zeroline=True, zerolinecolor=Q2_INK, zerolinewidth=1, gridcolor="#EEF0F3",
+    ),
+    yaxis=dict(title=None, automargin=True, showgrid=False),
+    shapes=[dict(  # shaded band = correlations too small to matter
+        type="rect", xref="x", yref="paper", x0=-0.1, x1=0.1, y0=0, y1=1,
+        fillcolor=Q2_GRAY, opacity=0.18, line_width=0, layer="below",
+    )],
+    annotations=[
+        dict(text="Too weak to matter (|r| < 0.1)", x=0, xref="x", y=1.02, yref="paper",
+             yanchor="bottom", showarrow=False, font=dict(size=12, color="#5F6B7A")),
+        dict(text="← more of it, less popular", x=-1, xref="x", xanchor="left", y=1.02, yref="paper",
+             yanchor="bottom", showarrow=False, font=dict(size=12, color="#5F6B7A")),
+        dict(text="more of it, more popular →", x=1, xref="x", xanchor="right", y=1.02, yref="paper",
+             yanchor="bottom", showarrow=False, font=dict(size=12, color="#5F6B7A")),
+    ],
 )
 show_after_load(fig, "q2-about-chart")
 ```
 
-Popularity edge is a song's Spotify score minus the median score of the top songs from its year. No audio feature comes close to predicting it: every correlation is within 0.07 of zero.
+**How to read:** each bar shows how closely one audio feature tracks popularity edge, a song's Spotify score minus the median score of the hits from its year. A bar reaching ±1 would mean the feature predicts popularity perfectly; all six sit inside the shaded zone near zero, so how a hit sounds tells you almost nothing about how popular it stayed.
 :::
 
 ## Row
@@ -321,14 +344,13 @@ Songs from different years overlap heavily in the individual chart, which shows 
 :::
 
 # Song Popularity
-How are a song's audio features associated with its popularity edge? Popularity edge is a song's Spotify score minus the median score of the top songs from its year, so a hit from 2010 and a hit from 2019 are compared fairly.
+**Question: how are a song's audio features associated with its popularity edge?** Popularity edge is a song's Spotify score minus the median score of the hits from its year. Spotify's score favors recent listening, so this lets a 2010 hit and a 2019 hit be compared fairly. On this page, **green** always means a hit beat the typical hit from its year and **orange** means it fell short.
 
 ## Row
 
 ```{python}
-#| title: "Hits That Beat Their Year vs. Hits That Fell Short"
+#| title: "Hits That Beat Their Year Sound Almost the Same as Hits That Fell Short"
 import numpy as np
-import plotly.graph_objects as go
 
 q2_cols = list(q2_features)
 q2_names = list(q2_features.values())
@@ -344,7 +366,7 @@ def group_means(t):
         short = pop_songs[pop_songs["edge"] <= -t]
     return beat[q2_cols].mean().tolist(), short[q2_cols].mean().tolist(), len(beat), len(short)
 
-# gray line joining the two dots for each feature
+# gray bar joining the two dots for each feature
 def connector(beat_vals, short_vals):
     xs, ys = [], []
     for b, s, name in zip(beat_vals, short_vals, q2_names):
@@ -352,15 +374,31 @@ def connector(beat_vals, short_vals):
         ys += [name, name, None]
     return xs, ys
 
-# warning shown on the chart when the top group gets small
-def small_group_note(n_beat):
-    if n_beat >= 30:
-        return []
-    return [dict(
-        text=f"Only {n_beat} songs beat their year by this much, so treat these gaps with caution.",
-        xref="paper", yref="paper", x=1, y=1.12, showarrow=False, xanchor="right", yanchor="middle",
-        font=dict(size=12, color="#EF553B"),
+# hover text that names the group and its size
+def group_hover(label, n):
+    return f"<b>{label}</b> ({n} hits)<br>%{{y}}: %{{x:.1f}} on average<extra></extra>"
+
+# "Gap" column on the right (green minus orange) plus a warning when the green group gets small
+def step_annotations(beat_vals, short_vals, n_beat):
+    notes = [dict(
+        text="<b>Gap</b>", xref="paper", x=1.015, xanchor="left", yref="paper", y=1.0,
+        yanchor="bottom", showarrow=False, font=dict(size=12, color=Q2_INK),
     )]
+    for name, b, s in zip(q2_names, beat_vals, short_vals):
+        gap = b - s
+        notes.append(dict(
+            text=f"<b>{gap:+.1f}</b>" if abs(gap) >= 5 else f"{gap:+.1f}",
+            xref="paper", x=1.015, xanchor="left", yref="y", y=name,
+            showarrow=False, font=dict(size=12, color=Q2_INK),
+        ))
+    if n_beat < 30:
+        notes.append(dict(
+            text=f"⚠ Only {n_beat} hits beat their year by this much: too few to trust these gaps",
+            xref="paper", x=1, xanchor="right", yref="paper", y=1.1, yanchor="middle",
+            showarrow=False, font=dict(size=12, color=Q2_INK),
+            bgcolor="#FFF4E5", bordercolor="#F2C48D", borderpad=4,
+        ))
+    return notes
 
 # slider: each step recomputes both groups for a bigger threshold
 steps = []
@@ -372,8 +410,9 @@ for t in q2_thresholds:
         label="Any amount" if t == 0 else f"{t}+ points",
         args=[
             {"x": [lx, s, b], "y": [ly, q2_names, q2_names],
-             "name": ["", f"Fell short (n={ns})", f"Beat their year (n={nb})"]},
-            {"annotations": small_group_note(nb)},
+             "name": ["", f"Fell short ({ns} hits)", f"Beat their year ({nb} hits)"],
+             "hovertemplate": ["", group_hover("Fell short", ns), group_hover("Beat their year", nb)]},
+            {"annotations": step_annotations(b, s, nb)},
         ],
     ))
 
@@ -382,124 +421,181 @@ line_x, line_y = connector(beat_vals, short_vals)
 
 dumbbell = go.Figure([
     go.Scatter(
-        x=line_x, y=line_y, mode="lines",
-        line=dict(color="lightgray", width=3), hoverinfo="skip", showlegend=False,
+        x=line_x, y=line_y, mode="lines", hoverinfo="skip", showlegend=False,
+        line=dict(color=Q2_GRAY, width=6), opacity=0.55,
     ),
     go.Scatter(
-        x=short_vals, y=q2_names, mode="markers", name=f"Fell short (n={n_short})",
-        marker=dict(color="#EF553B", size=12),
-        hovertemplate="%{y}: %{x:.1f}<extra>Fell short</extra>",
+        x=short_vals, y=q2_names, mode="markers", name=f"Fell short ({n_short} hits)",
+        marker=dict(color=Q2_ORANGE, size=16, line=dict(color="white", width=2)),
+        hovertemplate=group_hover("Fell short", n_short),
     ),
     go.Scatter(
-        x=beat_vals, y=q2_names, mode="markers", name=f"Beat their year (n={n_beat})",
-        marker=dict(color="#636efa", size=12),
-        hovertemplate="%{y}: %{x:.1f}<extra>Beat their year</extra>",
+        x=beat_vals, y=q2_names, mode="markers", name=f"Beat their year ({n_beat} hits)",
+        marker=dict(color=Q2_GREEN, size=16, line=dict(color="white", width=2)),
+        hovertemplate=group_hover("Beat their year", n_beat),
     ),
 ]).update_layout(
-    height=480,
-    xaxis=dict(title="Average feature value (0–100 scale)", range=[0, 100]),
-    yaxis=dict(title=None, categoryorder="array", categoryarray=q2_names[::-1]),
-    legend=dict(orientation="h", x=0, y=1.12),
+    **Q2_LAYOUT,
+    height=500,
+    xaxis=dict(title="Average score on Spotify's 0–100 scale", range=[0, 100], dtick=20,
+               gridcolor="#EEF0F3", zeroline=False),
+    yaxis=dict(title=None, categoryorder="array", categoryarray=q2_names[::-1],
+               automargin=True, gridcolor="#F3F4F6"),
+    legend=dict(orientation="h", x=0, y=1.1, yanchor="middle", traceorder="reversed"),
+    annotations=step_annotations(beat_vals, short_vals, n_beat),
     sliders=[dict(
-        active=0, steps=steps, pad=dict(t=60), x=0.03, len=0.92,
-        currentvalue=dict(prefix="Beat or fell short of their year's median by: "),
+        active=0, steps=steps, x=0.03, len=0.92, pad=dict(t=55),
+        currentvalue=dict(prefix="Compare hits that beat or fell short of their year by: ",
+                          font=dict(size=13, color=Q2_INK)),
+        bgcolor="#F3F4F6", bordercolor=Q2_GRAY, activebgcolor=Q2_INK,
+        tickcolor=Q2_GRAY, font=dict(size=12, color=Q2_INK),
     )],
-    margin=dict(t=70, b=40),
+    margin=dict(t=70, b=30, l=10, r=70),
 )
 show_after_load(dumbbell, "q2-dumbbell")
 ```
 
-## Row
+## Row {height=480px}
 
 ::: {.card title="How to Read This Chart"}
-Each row is one audio feature, measured on the same 0 to 100 scale. The blue dot is the average for hits that beat the typical top song from their year (positive popularity edge), and the red dot is the average for hits that fell short (negative edge). The longer the gray line between them, the more that feature differs between the two groups.
-
-Drag the slider to compare only songs that beat or fell short of their year's median by at least 5, 10 or 15 points. This shows whether the biggest over-performers sound different from the biggest under-performers, which a single static chart can't show. The legend gives the number of songs in each group, and a warning appears when the top group gets small. Four songs with a Spotify score of 0 are left out, since a 0 for a top hit points to a data error.
+- **Each row** is one audio feature, scored by Spotify from 0 to 100.
+- **Green dot:** the average score of hits that beat the typical hit from their year (positive popularity edge).
+- **Orange dot:** the average score of hits that fell short (negative edge).
+- **Gray bar:** the distance between the two groups. A short bar means hits that stayed popular and hits that faded sound the same on that feature.
+- **Gap column:** green minus orange, in points. Gaps of 5 points or more are in bold.
+- **Hover** over a dot to see its exact average and how many hits it includes. Four hits with a Spotify score of 0 are left out, since a 0 for a top hit points to a data error.
 :::
 
-::: {.card title="Takeaways"}
-With the slider at "Any amount," 286 hits beat their year and 284 fell short, and the two groups sound almost the same. No feature differs by more than 2.4 points out of 100 (the largest gap is energy: 69.1 vs. 71.6).
+::: {.card title="What the Slider Lets You See"}
+The slider changes **which hits are compared**. "Any amount" uses every hit; higher settings keep only hits that beat or fell short of their year's median by at least that many points, so you compare the clearest over-performers with the clearest under-performers. A static chart could show only one of these cutoffs.
 
-At 10+ points (82 vs. 135 songs), a pattern appears: the biggest over-performers averaged 5.2 points less energy and 6.5 points more acousticness. At 15+ points the gaps grow, but only 16 songs remain in the top group, too few to trust. For most hits, sound does not separate the songs that stayed popular from the ones that faded.
+- **Any amount (286 vs. 284 hits):** the dots nearly overlap, and no gap is bigger than 2.4 points.
+- **10+ points (82 vs. 135 hits):** a lean appears. The biggest over-performers average 5.2 points less energy and 6.5 points more acousticness, in line with ballads like "All of Me."
+- **15+ points (16 vs. 95 hits):** the gaps grow, but only 16 hits remain, so a warning appears.
+
+**Takeaway:** for most hits, sound does not separate the ones that stayed popular from the ones that faded. Only the most extreme over-performers lean calmer and more acoustic.
 :::
 
 ## Row
 
 ```{python}
-#| title: "One Audio Feature vs. Popularity Edge"
+#| title: "No Single Audio Feature Predicts a Hit's Popularity Edge"
 # best-fit line for the chosen feature
 def trend(col):
     slope, intercept = np.polyfit(pop_songs[col], pop_songs["edge"], 1)
     xs = np.array([pop_songs[col].min(), pop_songs[col].max()])
     return xs.tolist(), (slope * xs + intercept).tolist()
 
-def scatter_title(col):
-    r = round(pop_songs[col].corr(pop_songs["edge"]), 2) + 0.0  # + 0.0 turns -0.00 into 0.00
-    return f"{q2_features[col]} vs. Popularity Edge (r = {r:+.2f})"
+def r_of(col):
+    return round(pop_songs[col].corr(pop_songs["edge"]), 2) + 0.0  # + 0.0 turns -0.00 into 0.00
 
-# dropdown: swap the feature on the x-axis, the trend line and the r in the title
+# split the hits by whether they beat their year, so each group gets its own color
+q2_groups = [
+    ("Beat their year", pop_songs[pop_songs["edge"] > 0], Q2_GREEN),
+    ("Fell short", pop_songs[pop_songs["edge"] < 0], Q2_ORANGE),
+    ("At the median", pop_songs[pop_songs["edge"] == 0], Q2_GRAY),
+]
+
+def song_hover(feature_name):
+    return ("<b>%{customdata[0]}</b><br>%{customdata[1]} · %{customdata[2]}"
+            f"<br>{feature_name}: %{{x}}<br>Popularity edge: %{{y:+.1f}}<extra></extra>")
+
+# two reference songs labeled on every view
+q2_callouts = [("All of Me", "John Legend", "All of Me"),
+               ("Muny - Album Version (Edited)", "Nicki Minaj", "Muny")]
+
+def scatter_annotations(col):
+    r = r_of(col)
+    share = 100 * r * r
+    share_text = "less than 0.1%" if share < 0.1 else f"{share:.1f}%"
+    notes = [
+        dict(text="Audio feature:", xref="paper", yref="paper", x=0.86, xanchor="right",
+             y=1.09, yanchor="middle", showarrow=False),
+        dict(text=f"<b>r = {r:+.2f}</b>  ·  explains {share_text} of the differences in popularity edge",
+             xref="paper", yref="paper", x=0, xanchor="left", y=1.09, yanchor="middle",
+             showarrow=False, bgcolor="white", bordercolor=Q2_GRAY, borderpad=6),
+    ]
+    for title, artist, short_title in q2_callouts:
+        row = pop_songs[(pop_songs["title"] == title) & (pop_songs["artist"] == artist)].iloc[0]
+        on_right = row[col] > 60
+        notes.append(dict(
+            x=row[col], y=row["edge"], xref="x", yref="y",
+            text=f"<b>{short_title}</b> · {artist} ({row['edge']:+.0f})",
+            showarrow=True, arrowhead=0, arrowwidth=1.2, arrowcolor=Q2_INK,
+            ax=-45 if on_right else 45, ay=-28, xanchor="right" if on_right else "left",
+            font=dict(size=12, color=Q2_INK), bgcolor="rgba(255,255,255,0.9)",
+        ))
+    return notes
+
+# dropdown: swap the feature on the x-axis, the trend line, the r box and the labels
 buttons = []
 for col, name in q2_features.items():
-    bx, by = trend(col)
+    tx, ty = trend(col)
     buttons.append(dict(
         method="update",
         label=name,
         args=[
-            {"x": [pop_songs[col].tolist(), bx], "y": [pop_songs["edge"].tolist(), by]},
-            {"title.text": scatter_title(col), "xaxis.title.text": f"{name} (0–100)"},
+            {"x": [g[col].tolist() for _, g, _ in q2_groups] + [tx],
+             "y": [g["edge"].tolist() for _, g, _ in q2_groups] + [ty],
+             "hovertemplate": [song_hover(name)] * len(q2_groups) + [None]},
+            {"xaxis.title.text": f"{name} score (0–100)", "annotations": scatter_annotations(col)},
         ],
     ))
 
 q2_first = q2_cols[0]
 tx, ty = trend(q2_first)
 
-scatter = go.Figure([
-    go.Scatter(
-        x=pop_songs[q2_first], y=pop_songs["edge"], mode="markers", name="Songs",
-        marker=dict(color="#636efa", size=7, opacity=0.35),
-        customdata=pop_songs[["title", "artist", "year"]].values,
-        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]} (%{customdata[2]})"
-                      "<br>Feature value: %{x}<br>Popularity edge: %{y:+.1f}<extra></extra>",
-    ),
-    go.Scatter(
-        x=tx, y=ty, mode="lines", name="Trend line",
-        line=dict(color="black", width=2), hoverinfo="skip",
-    ),
-]).update_layout(
-    height=520,
-    title=scatter_title(q2_first),
-    xaxis=dict(title=f"{q2_features[q2_first]} (0–100)", range=[0, 100]),
-    yaxis=dict(title="Popularity edge (points vs. year's median)"),
+scatter = go.Figure(
+    [go.Scatter(
+        x=g[q2_first], y=g["edge"], mode="markers", name=f"{label} ({len(g)} hits)",
+        marker=dict(color=color, size=8, opacity=0.55, line=dict(color="white", width=0.6)),
+        customdata=g[["title", "artist", "year"]].values,
+        hovertemplate=song_hover(q2_features[q2_first]),
+    ) for label, g, color in q2_groups]
+    + [go.Scatter(
+        x=tx, y=ty, mode="lines", name="Trend line", hoverinfo="skip",
+        line=dict(color=Q2_INK, width=3),
+    )]
+).update_layout(
+    **Q2_LAYOUT,
+    height=560,
+    xaxis=dict(title=f"{q2_features[q2_first]} score (0–100)", range=[0, 100], dtick=20,
+               gridcolor="#EEF0F3", zeroline=False),
+    yaxis=dict(title="Popularity edge (points above or below the year's median)",
+               range=[-65, 32], gridcolor="#EEF0F3", zeroline=False),
+    shapes=[dict(  # dotted line at 0 = the typical hit of its year
+        type="line", xref="paper", x0=0, x1=1, y0=0, y1=0,
+        line=dict(color="#8A929C", width=1.5, dash="dot"),
+    )],
+    legend=dict(orientation="h", x=0, y=-0.17, yanchor="top"),
     updatemenus=[dict(
         buttons=buttons, direction="down", showactive=True,
-        x=1, xanchor="right", y=1.18, yanchor="top",
+        x=1, xanchor="right", y=1.09, yanchor="middle",
+        bgcolor="white", bordercolor=Q2_GRAY, font=dict(size=13, color=Q2_INK),
     )],
-    annotations=[dict(
-        text="Audio feature:", xref="paper", yref="paper", x=0.83, xanchor="right",
-        y=1.16, yanchor="top", showarrow=False,
-    )],
-    shapes=[dict(
-        type="line", xref="paper", x0=0, x1=1, y0=0, y1=0,
-        line=dict(color="gray", width=1),
-    )],
-    legend=dict(orientation="h", x=0, y=-0.18),
-    margin=dict(t=90),
+    annotations=scatter_annotations(q2_first),
+    margin=dict(t=70, l=10, r=20, b=100),
 )
 show_after_load(scatter, "q2-scatter")
 ```
 
-## Row
+## Row {height=480px}
 
 ::: {.card title="How to Read This Chart"}
-Each dot is one song. The horizontal axis is the audio feature picked in the dropdown, and the vertical axis is the song's popularity edge. The gray line at zero is the typical top song of its year: dots above it beat their year, and dots below it fell short. The black line is the best-fit trend, and the r in the title says how strongly the feature and edge move together (near 0 means no relationship).
-
-Use the dropdown to switch features. Dots are see-through so dense areas look darker; drag to zoom into a region, double-click to reset, and hover over a dot to see the song, artist and year.
+- **Each dot** is one hit. Left to right is its score on the feature picked in the dropdown (0–100); up and down is its popularity edge.
+- **Dotted line at 0:** the typical hit from that song's year. Green dots beat it, orange dots fell short and gray dots sit exactly on it.
+- **Black line:** the best-fit trend. A flat line means the feature doesn't move with popularity.
+- **Box above the chart:** r, the strength of the relationship from −1 to 1, and how much of the differences in popularity edge this feature accounts for.
+- **Labeled songs:** "All of Me," one of the biggest over-performers, and "Muny," the hit that fell furthest below its year, stay labeled on every view for reference.
 :::
 
-::: {.card title="Takeaways"}
-Every feature gives a nearly flat cloud. The correlations run from −0.07 (speechiness) to +0.03 (danceability and mood), so knowing how a hit sounds tells you almost nothing about whether it beat its year.
+::: {.card title="What the Dropdown Lets You See"}
+The dropdown shows **every hit at once** for whichever feature you pick, something the averages above and the single number on the About page can't show. Use it to check whether a feature has a pattern a trend line would miss, such as a curve or a cluster, and hover over any dot to find the song. Drag to zoom into a crowded area and double-click to reset.
 
-Combined with the chart above, the answer to "what makes a song popular?" is that, among the decade's hits, sound is not what sets the most popular ones apart. The difference lies in things these audio features don't measure. These charts show associations, not causes.
+- **Every feature gives a flat cloud.** r runs from −0.07 (speechiness) to +0.03 (danceability and mood), and no feature accounts for even 1% of the differences.
+- **Acousticness shows what averages hide:** most hits (64%) score 10 or below, and the few very acoustic hits land both well above and well below zero.
+
+**Takeaway:** among the decade's hits, how a song sounds is not what sets the most popular ones apart.
 :::
 
 # Artist Popularity
