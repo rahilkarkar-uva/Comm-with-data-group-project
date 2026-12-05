@@ -1,0 +1,840 @@
+---
+title: "The Anatomy of a Hit: Exploring Trends in Popular Music"
+subtitle: "DS2003 Project2: Davis, Karkar, Olexy, Siddiqi"
+format: 
+    dashboard:
+        embed-resources: true
+        scrolling: true
+jupyter: ds2003-venv
+---
+
+# About
+
+## Row {height=130px}
+
+::: {.card title="Dataset Overview"}
+This dashboard allows viewers to explore a dataset derived from Kaggle detailing the top songs on Spotify (based on Billboard rankings) from 2010 to 2019. The dataset contains 603 observations and 14 variables measuring song features like danceability, energy, loudness, acousticness, and tempo. 
+:::
+
+## Row {height=170px}
+
+::: {.card title="Project Goals"}
+Our goal of the dashboard was to explore the trends in the musical characteristics of popular songs from different years across the 2010s. We more specifically wanted to investigate how characteristics of successful songs vary over time, artists, and genres to better understand the music and entertainment industry with the last 10 years. We lloked at the evolution of different genres and artists, as well as what defines popularity in the industry. 
+:::
+
+## Row
+
+### Q1
+
+::: {.card title="What defines the evolution of popular music?"}
+```{python}
+import pandas as pd
+import plotly.express as px
+from ipywidgets import interact, widgets
+
+song = pd.read_csv("top10s.csv", encoding="latin-1")
+song = song[song["bpm"] > 0]
+
+#| title: "Musical Characteristic Averages"
+feature_cols = ["nrgy", "dnce", "val", "acous", "spch"]
+means = (
+    song[feature_cols]
+    .mean()
+    .reset_index()
+    .rename(columns={"index": "feature", 0: "mean_val"})
+    .sort_values("mean_val", ascending=True)
+)
+
+fig = px.bar(
+    means,
+    x="mean_val",
+    y="feature",
+    orientation="h",
+    height=220,
+    title="2010–2019 Average Audio Profile",
+    labels={"mean_val": "Mean Value", "feature": "Feature"},
+)
+fig.show()
+
+```
+:::
+
+### Q2
+
+::: {.card title="What makes a song popular?"}
+```{python}
+import plotly.io as pio
+from IPython.display import HTML
+
+# Draws a Plotly chart once the page has finished loading. Charts drawn while the
+# dashboard is still loading can come out with squashed legends, sliders and
+# dropdowns, because Plotly measures its text before the page is ready.
+def show_after_load(fig, div_id):
+    height = fig.layout.height or 450
+    return HTML(f"""
+<div id="{div_id}" style="width:100%; height:{height}px;"></div>
+<script>
+window.addEventListener("load", function () {{
+  var spec = {pio.to_json(fig)};
+  Plotly.newPlot("{div_id}", spec.data, spec.layout, {{responsive: true}});
+}});
+</script>
+""")
+
+# Popularity edge = a song's Spotify score minus the median score of the top songs from its year.
+# Spotify's score favors recent plays, so edge lets a 2010 hit and a 2019 hit be compared fairly.
+q2_features = {
+    "nrgy": "Energy",
+    "dnce": "Danceability",
+    "val": "Mood (valence)",
+    "acous": "Acousticness",
+    "live": "Liveness",
+    "spch": "Speechiness",
+}
+
+pop_songs = song.copy()
+pop_songs["edge"] = pop_songs["pop"] - pop_songs.groupby("year")["pop"].transform("median")
+pop_songs = pop_songs[pop_songs["pop"] > 0]  # 4 hits have a score of 0, which looks like a data error, so they are left out
+
+edge_corr = (
+    pd.DataFrame({
+        "feature": list(q2_features.values()),
+        "r": [round(pop_songs[col].corr(pop_songs["edge"]), 2) + 0.0 for col in q2_features],
+    })
+    .sort_values("r")
+)
+
+fig = px.bar(
+    edge_corr,
+    x="r",
+    y="feature",
+    orientation="h",
+    text="r",
+    height=300,
+    title="Sound Barely Predicts a Hit's Popularity",
+    labels={"r": "Correlation with popularity edge (r, from −1 to 1)", "feature": "Audio Feature"},
+).update_traces(
+    texttemplate="%{text:+.2f}", textposition="outside", cliponaxis=False
+).update_xaxes(
+    range=[-1, 1], zeroline=True, zerolinecolor="gray", zerolinewidth=1
+)
+show_after_load(fig, "q2-about-chart")
+```
+
+Popularity edge is a song's Spotify score minus the median score of the top songs from its year. No audio feature comes close to predicting it: every correlation is within 0.07 of zero.
+:::
+
+## Row
+
+### Q3
+
+::: {.card title="What makes an artist popular?"}
+```{python}
+import plotly.graph_objects as go
+
+# Popularity edge = a song's Spotify score minus the median score of the top songs from its year.
+GREEN, ORANGE, GRAY, INK = "#0B8457", "#D9480F", "#A8AFB8", "#1F2328"
+
+q3 = song[song["pop"] > 0].copy()                                       # leave out the 0 scores
+q3 = q3.sort_values("year").drop_duplicates(["title", "artist"])         # count each song once
+q3["edge"] = q3["pop"] - q3.groupby("year")["pop"].transform("median")
+
+artists = (q3.groupby("artist")
+             .agg(songs=("edge", "size"), edge=("edge", "median"))
+             .reset_index())
+
+groups = pd.cut(artists["songs"], [0, 1, 2, 4, 8, 20], labels=["1", "2", "3–4", "5–8", "9+"])
+by_group = artists.groupby(groups, observed=True)["edge"].median().reset_index()
+
+fig = px.bar(
+    by_group, x="songs", y="edge", text="edge", height=300,
+    title="More Hits Don't Make an Artist More Popular",
+    labels={"songs": "Number of songs an artist has on the list", "edge": "Typical popularity edge"},
+).update_traces(
+    texttemplate="%{text:+.1f}", textposition="outside", cliponaxis=False
+).update_yaxes(
+    range=[-12, 12], zeroline=True, zerolinecolor="gray", zerolinewidth=1
+)
+show_after_load(fig, "q3-about-chart")
+```
+
+Each bar is the typical artist with that many songs on the list. Every bar sits within about one point of zero, so artists who chart more often are not more popular.
+:::
+
+### Q4
+
+::: {.card title="What distinguishes musical genres from one another?"}
+```{python}
+genre_groups = {
+    'Pop': ['dance pop', 'pop', 'canadian pop','barbadian pop', 'australian pop', 'indie pop', 'art pop', 'colombian pop', 'acoustic pop','boy band', 'baroque pop', 'candy pop','folk-pop', 'metropopolis', 'electropop','hollywood', 'danish pop', 'moroccan pop', 'french indie pop'],
+
+    'Hip-Hop / Rap': ['detroit hip hop', 'hip pop', 'atl hip hop','chicago rap', 'canadian hip hop','australian hip hop', 'hip hop'],
+
+    'Electronic / Dance': ['big room', 'electro', 'complextro','house', 'australian dance', 'tropical house','belgian edm', 'electronic trap', 'edm','electro house', 'downtempo', 'brostep','escape room'],
+
+    'R&B / Soul': ['british soul', 'canadian contemporary r&b','alternative r&b'],
+
+    'Rock / Alternative': ['neo mellow', 'permanent wave', 'celtic rock','alaska indie'],
+
+    'Folk / Country': ['irish singer-songwriter','contemporary country'],
+
+    'Latin': ['latin', 'canadian latin']
+}
+
+song_new = song.copy()
+
+#mapping individual subgenres to broader genre categories
+genre_mapping = {}
+
+for broad_genre, subgenres in genre_groups.items():
+    for subgenre in subgenres:
+        genre_mapping[subgenre] = broad_genre
+
+song_new['broad genre'] = song_new['top genre'].map(genre_mapping)
+
+features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
+
+broad_genre_means = song_new.groupby('broad genre')[features].mean() #calculating the mean bpm for each broader genre
+
+
+broad_genre_means = broad_genre_means.reset_index()
+
+fig = px.bar(
+    broad_genre_means[['bpm', 'broad genre']],
+    x='broad genre',
+    y='bpm',
+    height = 500, 
+    title="Average Tempo Level Across Broad Genres"
+).update_xaxes(title_text='Broad Genre', tickangle=-60, tickfont=dict(size=9), automargin=True)
+
+fig.show()
+
+```
+:::
+
+# Evolution of Popular Music
+Exploring how key audio features and the relationship between energy and loudness shifted across the 2010s.
+
+## Row
+
+```{python}
+#| title: "Cumulative Point Change from 2010"
+cols = ["dnce", "nrgy", "val", "acous", "spch"]
+yearly = song.groupby("year")[cols].mean()
+change = (yearly - yearly.iloc[0]).rename(columns={
+    "dnce": "Danceability", "nrgy": "Energy", "val": "Valence",
+    "acous": "Acousticness", "spch": "Speechiness"})
+
+fig = px.line(change, markers=True, 
+    labels={"value": "Change since 2010 (points)", "year": "Year"}
+).update_layout(
+    legend=dict(
+        x=0.01, y=0.99, xanchor="left", yanchor="top",
+        bgcolor="rgba(255,255,255,0.85)",
+        font=dict(size=14),
+        entrywidthmode="pixels", entrywidth=150
+    )
+).for_each_trace(
+    lambda t: t.update(
+        text=[""] * (len(change) - 1) + [t.name], 
+        mode="lines+markers+text",
+        textposition="middle right",
+        textfont=dict(size=14, color=t.line.color),  
+        cliponaxis=False                              
+    )
+).update_layout(
+    showlegend=True,
+    margin=dict(r=130)
+)
+fig.show()
+```
+
+## Row
+
+::: {.card title="How to Read This Chart"}
+This chart shows how much each musical characteristic has moved since 2010. The horizontal axis is the year, and the vertical axis is the change in that year's average value compared with the 2010 average, measured in points. Every line starts at zero in 2010, so a line above zero means the characteristic is higher than it was in 2010, and a line below zero means it is lower.
+
+Each colored line is one characteristic. The steeper a line, the faster that characteristic changed, and the farther a line ends from zero, the larger its total change over the decade. Because these characteristics are all measured on the same 0 to 100 scale, a 5-point change means about the same amount for each one, so the lines can be compared directly. Tempo and loudness are left out since they use different units.
+:::
+
+::: {.card title="Takeaways"}
+Between 2010 and 2019, energy changed the most, falling by about 13.1 points. Acousticness moved the other way, rising by about 10.1 points, while speechiness stayed close to zero.
+
+Several lines move in a steady direction instead of bouncing around, which suggests real shifts in the sound of popular songs and not just random variation. Each year has only about 60 songs, though, so small year-to-year wiggles can be noise. These changes describe how the songs on the list differ from year to year, not why those differences happened.
+:::
+
+## Row 
+
+::: {.card title="Energy vs. Loudness"}
+```{python}
+avg = song.groupby("year")[["dB", "nrgy"]].mean().reset_index()
+r_avg = avg["dB"].corr(avg["nrgy"])
+
+fig = px.scatter(
+    avg, x="dB", y="nrgy", color="year", text="year",
+    color_continuous_scale="Blues", range_color=[2005, 2019],
+    title=f"Yearly Averages (r = {r_avg:.2f})", labels={"dB": "Loudness (dB)", "nrgy": "Energy"}
+).update_traces(
+    textposition="top center", marker=dict(size=12)
+).update_layout(
+    coloraxis_showscale=False
+)
+fig.show()
+```
+
+:::
+
+::: {.card title="Energy vs. Loudness: Individual Songs"}
+```{python}
+r_song = song["dB"].corr(song["nrgy"])
+
+fig = px.scatter(
+    song, x="dB", y="nrgy", color="year", opacity=0.6,
+    color_continuous_scale="Blues", range_color=[2005, 2019],
+    hover_data=["title", "artist"],
+    title=f"Individual Songs (r = {r_song:.2f})", labels={"dB": "Loudness (dB)", "nrgy": "Energy", "year": "Year"},
+)
+fig.show()
+```
+:::
+
+## Row
+
+::: {.card title="How to Read These Charts"}
+Both charts plot loudness (dB) on the x-axis and energy on the y-axis, so a dot farther to the right is a louder song or year and a dot higher up is a more energetic one. The shade of blue shows the year, with lighter dots from the early 2010s and darker dots from the late 2010s.
+
+In the yearly chart, each dot is the average of all songs from one year, and the label gives the year. Follow the dots from 2010 to 2019 to see which way the typical popular song moved. In the individual songs chart, each dot is one song, and hovering over it shows the title, artist, and year. Overlapping dots look darker.
+
+The title of each chart reports a correlation (r). A value near 1 means loudness and energy rise together, a value near 0 means they aren't related, and a negative value means that one rises as the other falls. The first r uses only the 10 yearly averages, and the second uses every song.
+:::
+
+::: {.card title="Takeaways"}
+In the individual songs chart, the dots slope upward from lower left to upper right, so louder songs tend to be more energetic. This is a clear positive relationship, and the correlation in the chart title puts a number on it.
+
+From 2010 to 2019, the yearly averages moved toward quieter and lower-energy songs. Because the yearly correlation rests on only 10 points, treat it as a description of the trend and not as proof of anything.
+
+Songs from different years overlap heavily in the individual chart, which shows that songs within any one year vary far more than the yearly averages shift. The typical song changed a little over the decade, but popular songs of every year still range from quiet and mellow to loud and energetic. These charts show that loudness and energy move together, not that one causes the other.
+:::
+
+# Song Popularity
+How are a song's audio features associated with its popularity edge? Popularity edge is a song's Spotify score minus the median score of the top songs from its year, so a hit from 2010 and a hit from 2019 are compared fairly.
+
+## Row
+
+```{python}
+#| title: "Hits That Beat Their Year vs. Hits That Fell Short"
+import numpy as np
+import plotly.graph_objects as go
+
+q2_cols = list(q2_features)
+q2_names = list(q2_features.values())
+q2_thresholds = [0, 5, 10, 15]
+
+# average audio profile of songs that beat / fell short of their year's median by at least t points
+def group_means(t):
+    if t == 0:
+        beat = pop_songs[pop_songs["edge"] > 0]
+        short = pop_songs[pop_songs["edge"] < 0]
+    else:
+        beat = pop_songs[pop_songs["edge"] >= t]
+        short = pop_songs[pop_songs["edge"] <= -t]
+    return beat[q2_cols].mean().tolist(), short[q2_cols].mean().tolist(), len(beat), len(short)
+
+# gray line joining the two dots for each feature
+def connector(beat_vals, short_vals):
+    xs, ys = [], []
+    for b, s, name in zip(beat_vals, short_vals, q2_names):
+        xs += [s, b, None]
+        ys += [name, name, None]
+    return xs, ys
+
+# warning shown on the chart when the top group gets small
+def small_group_note(n_beat):
+    if n_beat >= 30:
+        return []
+    return [dict(
+        text=f"Only {n_beat} songs beat their year by this much, so treat these gaps with caution.",
+        xref="paper", yref="paper", x=1, y=1.12, showarrow=False, xanchor="right", yanchor="middle",
+        font=dict(size=12, color="#EF553B"),
+    )]
+
+# slider: each step recomputes both groups for a bigger threshold
+steps = []
+for t in q2_thresholds:
+    b, s, nb, ns = group_means(t)
+    lx, ly = connector(b, s)
+    steps.append(dict(
+        method="update",
+        label="Any amount" if t == 0 else f"{t}+ points",
+        args=[
+            {"x": [lx, s, b], "y": [ly, q2_names, q2_names],
+             "name": ["", f"Fell short (n={ns})", f"Beat their year (n={nb})"]},
+            {"annotations": small_group_note(nb)},
+        ],
+    ))
+
+beat_vals, short_vals, n_beat, n_short = group_means(0)
+line_x, line_y = connector(beat_vals, short_vals)
+
+dumbbell = go.Figure([
+    go.Scatter(
+        x=line_x, y=line_y, mode="lines",
+        line=dict(color="lightgray", width=3), hoverinfo="skip", showlegend=False,
+    ),
+    go.Scatter(
+        x=short_vals, y=q2_names, mode="markers", name=f"Fell short (n={n_short})",
+        marker=dict(color="#EF553B", size=12),
+        hovertemplate="%{y}: %{x:.1f}<extra>Fell short</extra>",
+    ),
+    go.Scatter(
+        x=beat_vals, y=q2_names, mode="markers", name=f"Beat their year (n={n_beat})",
+        marker=dict(color="#636efa", size=12),
+        hovertemplate="%{y}: %{x:.1f}<extra>Beat their year</extra>",
+    ),
+]).update_layout(
+    height=480,
+    xaxis=dict(title="Average feature value (0–100 scale)", range=[0, 100]),
+    yaxis=dict(title=None, categoryorder="array", categoryarray=q2_names[::-1]),
+    legend=dict(orientation="h", x=0, y=1.12),
+    sliders=[dict(
+        active=0, steps=steps, pad=dict(t=60), x=0.03, len=0.92,
+        currentvalue=dict(prefix="Beat or fell short of their year's median by: "),
+    )],
+    margin=dict(t=70, b=40),
+)
+show_after_load(dumbbell, "q2-dumbbell")
+```
+
+## Row
+
+::: {.card title="How to Read This Chart"}
+Each row is one audio feature, measured on the same 0 to 100 scale. The blue dot is the average for hits that beat the typical top song from their year (positive popularity edge), and the red dot is the average for hits that fell short (negative edge). The longer the gray line between them, the more that feature differs between the two groups.
+
+Drag the slider to compare only songs that beat or fell short of their year's median by at least 5, 10 or 15 points. This shows whether the biggest over-performers sound different from the biggest under-performers, which a single static chart can't show. The legend gives the number of songs in each group, and a warning appears when the top group gets small. Four songs with a Spotify score of 0 are left out, since a 0 for a top hit points to a data error.
+:::
+
+::: {.card title="Takeaways"}
+With the slider at "Any amount," 286 hits beat their year and 284 fell short, and the two groups sound almost the same. No feature differs by more than 2.4 points out of 100 (the largest gap is energy: 69.1 vs. 71.6).
+
+At 10+ points (82 vs. 135 songs), a pattern appears: the biggest over-performers averaged 5.2 points less energy and 6.5 points more acousticness. At 15+ points the gaps grow, but only 16 songs remain in the top group, too few to trust. For most hits, sound does not separate the songs that stayed popular from the ones that faded.
+:::
+
+## Row
+
+```{python}
+#| title: "One Audio Feature vs. Popularity Edge"
+# best-fit line for the chosen feature
+def trend(col):
+    slope, intercept = np.polyfit(pop_songs[col], pop_songs["edge"], 1)
+    xs = np.array([pop_songs[col].min(), pop_songs[col].max()])
+    return xs.tolist(), (slope * xs + intercept).tolist()
+
+def scatter_title(col):
+    r = round(pop_songs[col].corr(pop_songs["edge"]), 2) + 0.0  # + 0.0 turns -0.00 into 0.00
+    return f"{q2_features[col]} vs. Popularity Edge (r = {r:+.2f})"
+
+# dropdown: swap the feature on the x-axis, the trend line and the r in the title
+buttons = []
+for col, name in q2_features.items():
+    bx, by = trend(col)
+    buttons.append(dict(
+        method="update",
+        label=name,
+        args=[
+            {"x": [pop_songs[col].tolist(), bx], "y": [pop_songs["edge"].tolist(), by]},
+            {"title.text": scatter_title(col), "xaxis.title.text": f"{name} (0–100)"},
+        ],
+    ))
+
+q2_first = q2_cols[0]
+tx, ty = trend(q2_first)
+
+scatter = go.Figure([
+    go.Scatter(
+        x=pop_songs[q2_first], y=pop_songs["edge"], mode="markers", name="Songs",
+        marker=dict(color="#636efa", size=7, opacity=0.35),
+        customdata=pop_songs[["title", "artist", "year"]].values,
+        hovertemplate="<b>%{customdata[0]}</b><br>%{customdata[1]} (%{customdata[2]})"
+                      "<br>Feature value: %{x}<br>Popularity edge: %{y:+.1f}<extra></extra>",
+    ),
+    go.Scatter(
+        x=tx, y=ty, mode="lines", name="Trend line",
+        line=dict(color="black", width=2), hoverinfo="skip",
+    ),
+]).update_layout(
+    height=520,
+    title=scatter_title(q2_first),
+    xaxis=dict(title=f"{q2_features[q2_first]} (0–100)", range=[0, 100]),
+    yaxis=dict(title="Popularity edge (points vs. year's median)"),
+    updatemenus=[dict(
+        buttons=buttons, direction="down", showactive=True,
+        x=1, xanchor="right", y=1.18, yanchor="top",
+    )],
+    annotations=[dict(
+        text="Audio feature:", xref="paper", yref="paper", x=0.83, xanchor="right",
+        y=1.16, yanchor="top", showarrow=False,
+    )],
+    shapes=[dict(
+        type="line", xref="paper", x0=0, x1=1, y0=0, y1=0,
+        line=dict(color="gray", width=1),
+    )],
+    legend=dict(orientation="h", x=0, y=-0.18),
+    margin=dict(t=90),
+)
+show_after_load(scatter, "q2-scatter")
+```
+
+## Row
+
+::: {.card title="How to Read This Chart"}
+Each dot is one song. The horizontal axis is the audio feature picked in the dropdown, and the vertical axis is the song's popularity edge. The gray line at zero is the typical top song of its year: dots above it beat their year, and dots below it fell short. The black line is the best-fit trend, and the r in the title says how strongly the feature and edge move together (near 0 means no relationship).
+
+Use the dropdown to switch features. Dots are see-through so dense areas look darker; drag to zoom into a region, double-click to reset, and hover over a dot to see the song, artist and year.
+:::
+
+::: {.card title="Takeaways"}
+Every feature gives a nearly flat cloud. The correlations run from −0.07 (speechiness) to +0.03 (danceability and mood), so knowing how a hit sounds tells you almost nothing about whether it beat its year.
+
+Combined with the chart above, the answer to "what makes a song popular?" is that, among the decade's hits, sound is not what sets the most popular ones apart. The difference lies in things these audio features don't measure. These charts show associations, not causes.
+:::
+
+# Artist Popularity
+How does an artist's chart track record relate to their popularity? Popularity edge is a song's Spotify score minus the median score of the top songs from its year, so artists from 2010 and 2019 are compared fairly.
+
+## Row
+
+```{python}
+#| title: "How Consistent Are Top and Bottom Artists?"
+ranked = artists[artists["songs"] >= 3].sort_values(["edge", "songs"], ascending=False)
+third = len(ranked) // 3
+tier = {a: GREEN for a in ranked["artist"][:third]} | {a: ORANGE for a in ranked["artist"][-third:]}
+
+views = {
+    "Top 8 vs bottom 8": list(ranked["artist"][:8]) + list(ranked["artist"][-8:]),
+    "Top 15":            list(ranked["artist"][:15]),
+    "Bottom 15":         list(ranked["artist"][-15:]),
+    "Most hits":         list(ranked.sort_values("songs", ascending=False)["artist"][:12]),
+}
+
+def view_traces(names, show):
+    rows = q3[q3["artist"].isin(names)]
+    out = []
+    for color in [GREEN, GRAY, ORANGE]:
+        who = [a for a in names if tier.get(a, GRAY) == color]
+        if not who:
+            continue
+        # shaded bar = middle 50% of each artist's songs
+        bx, by = [], []
+        for a in who:
+            e = rows.loc[rows["artist"] == a, "edge"]
+            bx += [e.quantile(.25), e.quantile(.75), None]; by += [a, a, None]
+        out.append(go.Scatter(x=bx, y=by, mode="lines", visible=show, hoverinfo="skip",
+                              line=dict(color=color, width=14), opacity=0.25))
+        pts = rows[rows["artist"].isin(who)]
+        out.append(go.Scatter(
+            x=pts["edge"], y=pts["artist"], mode="markers", visible=show,
+            marker=dict(size=9, color=color, line=dict(width=0.6, color="white")),
+            customdata=pts[["title", "year", "pop"]],
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>Spotify score: "
+                          "%{customdata[2]}<br>Popularity edge: %{x:+.0f}<extra></extra>"))
+    med = rows.groupby("artist")["edge"].median().reindex(names)
+    out.append(go.Scatter(x=med.values, y=med.index, mode="markers", visible=show,
+                          marker=dict(symbol="line-ns", size=18, line=dict(width=3, color=INK)),
+                          hovertemplate="%{y}: median %{x:+.0f}<extra></extra>"))
+    return out
+
+fig = go.Figure()
+spans, buttons = [], []
+for i, (label, names) in enumerate(views.items()):
+    start = len(fig.data)
+    for tr in view_traces(names, i == 0):
+        _ = fig.add_trace(tr)
+    spans.append((start, len(fig.data), names))
+for label, (s, e, names) in zip(views, spans):
+    vis = [s <= k < e for k in range(len(fig.data))]
+    buttons.append(dict(label=label, method="update",
+                        args=[{"visible": vis},
+                              {"yaxis.categoryarray": names[::-1],
+                               "height": max(380, 32 * len(names) + 140)}]))
+
+first = list(views.values())[0]
+_ = fig.add_vline(x=0, line_color="#8A929C", line_dash="dot")
+_ = fig.update_layout(
+    title="Top Artists' Songs Are More Consistent",
+    xaxis_title="Popularity edge of each song", height=32 * len(first) + 140,
+    showlegend=False, margin=dict(t=90, l=10),
+    yaxis=dict(categoryorder="array", categoryarray=first[::-1]),
+    updatemenus=[dict(buttons=buttons, direction="down", x=1, xanchor="right", y=1.02, yanchor="bottom")],
+    annotations=[dict(text="View:", x=0.74, xref="paper", y=1.035, yref="paper", yanchor="bottom", showarrow=False, xanchor="right")])
+_ = fig.update_xaxes(range=[-65, 25])
+show_after_load(fig, "q3-strip")
+```
+
+## Row {height=300px}
+
+::: {.card title="How to Read This Chart"}
+Each row is an artist with at least 3 songs on the list, and each dot is one of their songs. The black line is the artist's median song, and the shaded bar covers the middle half of their songs: a shorter bar means more consistent songs. Green artists are the top third by median edge, orange the bottom third. The dotted line at zero is the typical top song of its year.
+
+Use the View menu to switch between groups. Pick "Most hits" to see the artists who charted most often. Hover over a dot to see the song, its year and its raw Spotify score.
+:::
+
+::: {.card title="Takeaways"}
+Hit count doesn't separate popular artists: the "Most hits" view mixes green and orange artists, and across all 183 artists the rank correlation between number of songs and popularity edge is 0.02.
+
+What does separate them is consistency. Top-third artists' songs have a typical spread of 8 points, against 12 for the bottom third, and their worst songs fall far less below their year (−8 vs −23.5). Popular artists rarely flop. This shows an association, not a cause.
+:::
+
+# Music Genres
+
+::: {.columns}
+
+::: {.column width="100%"}
+
+## Row 
+
+::: {.panel-tabset}
+
+### Audio Features with Genre 
+
+## Reading Graph
+
+::: {.card title="How to Read the Graph"}
+
+This **map** allows users to see how audio features differ over different genres. 
+
+**Z-Score Standardization:** The  colors coordinate with standardized scores to better visualize the differences of the audio features. The **color scale's** midpoint corresponds to the average audio feature value across all genres. A **darker teal** square means the genre's audio feature characteristic is **higher or greater than** the average genre and a **darker brown** square means the genre's audio feature characteristic is **lower or less than** the average genre. 
+
+:::
+
+## Takeaways
+
+::: {.card title="Takeaways"}
+
+**Acousticness**, **energy**, and **danceability** exhibit some of the most noticeable differences across musical genres. 
+
+Acousticness displays particularly strong contrasts, suggesting that certain genres rely more heavily on acoustic instrumentation while others are characterized by less acoustic sounds.
+
+Energy and danceability also vary considerably, highlighting differences in musical intensity and rhythmic characteristics. 
+
+In comparison, tempo (BPM) and loudness (dB) appear to show less consistent variation across genres.
+:::
+
+##
+
+```{python}
+# Determine which audio features most effectively separate genres. Which features show the largest differences between genres? Which genres exhibit similar combinations of energy, danceability, and tempo?
+
+features = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous']
+genre_means = song.groupby('top genre')[features].mean() #calculating means of audio features per each genre
+
+from itertools import combinations
+
+feature_combinations = []
+for i in range(2, len(features)+1):
+    feature_combinations.extend(combinations(features, i))
+
+buttons = []
+
+for combination in feature_combinations:
+
+    features_selected = list(combination)
+    means_selected = genre_means[features_selected]
+    standardization = ((means_selected - means_selected.mean())/ means_selected.std()).T
+    
+    buttons.append(dict(
+        method="update", 
+        label=', '.join(combination),
+        args=[
+            {
+                "z": [standardization.values],
+                'x': [standardization.columns],
+                'y': [standardization.index]
+            }
+        ]
+    ))
+
+features_selected = features
+means_selected = genre_means[features_selected]
+standardization = ((means_selected - means_selected.mean())/ means_selected.std()).T
+#user can choose from at least 2 different audio features to filter the heatmap and compare distributions 
+
+#standardizing values to z scores to see meanignful differences across all audio features since each featurs has a different range of values
+fig = go.Figure(data=go.Heatmap(
+    z = standardization.values, 
+    x=standardization.columns,
+    y=standardization.index,
+    colorscale="BrBG",
+    zmid=0,
+    colorbar=dict(title="Z-score")
+)).update_layout(
+    height=450,
+    margin=dict(l=100, r=100, t=50, b=100),
+    font=dict(size=12),
+    title="Heatmap of Audio Features (Z-score) vs. Musical Genres",
+    title_x = 0.5,
+    updatemenus=[
+        dict(
+            buttons=buttons,
+            direction="down", 
+            showactive=True,
+            x=0,
+            y=1.15,
+            xanchor="left",
+            yanchor='top'        )
+    ]
+).update_xaxes(title_text="Musical Genre",tickangle=-60, tickfont=dict(size=9), automargin=True
+).update_yaxes(title_text="Audio Feature",tickfont=dict(size=12), automargin=True)
+
+show_after_load(fig, "genre-heatmap")
+```
+
+### Genre Differentiation
+
+## Reading the Chart
+
+::: {.card title="How to Read the Graph"}
+
+This chart allows viewers to either **compare** the **differences of audio features between sub genres in one broader genre** or **compare the differences of audio features between broader genres**. 
+
+It is color coded by **song popularity** to show the viewer which genres have more popular songs as well.
+
+The **table** below has values to help identify each line in the parallel coordinates chart.
+
+:::
+
+## Takeaways
+
+::: {.card title="Takeaways"}
+The **Folk / Country** genre is the most popular.
+
+The **Latin** genre is the least popular.
+
+Additionally, subgenres within a broader exhibit a wide range of audio features rather than exhibiting similar trends across audio features
+
+:::
+
+## Row {height=2000px}
+
+```{python}
+
+song_parallel = song.copy()
+
+features_pop = ['bpm', 'nrgy', 'dnce', 'dB', 'val', 'acous', 'pop']
+
+song_parallel['broad genre'] = song_parallel['top genre'].map(genre_mapping)
+
+broad_avg = (
+            song_parallel
+            .groupby('broad genre')[features_pop]
+            .mean()
+            .reset_index()
+        )
+broad_genres = sorted(song_parallel['broad genre'].unique())
+
+genre_averages = {}
+
+for broad_genre in broad_genres:
+    subset = song_parallel[song_parallel['broad genre'] == broad_genre]
+
+    genre_averages[broad_genre] = (
+        subset.groupby('top genre')[features_pop]
+        .mean()
+        .reset_index()
+    )
+
+buttons = []
+
+buttons.append(dict(
+    method='update',
+    label= 'Broad Genre Comparison',
+    args=[
+        {'visible':[True] + [False] * len(broad_genres)},
+        {'title': 'Audio Feature Profiles Across Broad Genres'}
+    ]
+))
+
+for i, broad_genre in enumerate(broad_genres):
+    visibility = [False] * (len(broad_genres) + 1)
+    visibility[i + 1] = True
+
+    buttons.append(dict(
+        method = 'update',
+        label=f'Subgenres: {broad_genre}',
+        args=[
+            {'visible': visibility},
+            {'title': f'Audio Feature Profiles: {broad_genre} Subgenres'}
+        ]
+    ))
+
+traces = [
+    go.Parcoords(
+        visible=True,
+        line=dict(
+            color=broad_avg['pop'],
+            colorscale='BrBG',
+            showscale=True,
+            colorbar=dict(title='Popularity')
+        ),
+        dimensions=[
+            dict(label='Tempo', values=broad_avg['bpm']),
+            dict(label='Energy', values=broad_avg['nrgy']),
+            dict(label='Danceability', values=broad_avg['dnce']),
+            dict(label='Loudness', values=broad_avg['dB']),
+            dict(label='Valence', values=broad_avg['val']),
+            dict(label='Acousticness', values=broad_avg['acous']),
+            dict(label='Popularity', values=broad_avg['pop'])
+        ]
+    )
+]
+
+for broad_genre in broad_genres:
+    genre_avg = genre_averages[broad_genre]
+
+    traces.append(go.Parcoords(
+        visible=False,
+        line=dict(
+            color=genre_avg['pop'],
+            colorscale='BrBG',
+            showscale=True,
+            colorbar=dict(title='Popularity')
+        ),
+        dimensions=[
+            dict(label='Tempo', values=genre_avg['bpm']),
+            dict(label='Energy', values=genre_avg['nrgy']),
+            dict(label='Danceability', values=genre_avg['dnce']),
+            dict(label='Loudness', values=genre_avg['dB']),
+            dict(label='Valence', values=genre_avg['val']),
+            dict(label='Acousticness', values=genre_avg['acous']),
+            dict(label='Popularity', values=genre_avg['pop'])
+        ]
+    ))
+
+fig = (
+    go.Figure(data=traces)
+    .update_layout(
+        height=450,
+        margin=dict(l=100, r=100, t=100, b=100),
+        title='Audio Feature Profiles Across Broad Genres',
+        title_x = 0.5,
+        updatemenus=[dict(
+            buttons=buttons,
+            direction='down',
+            showactive=True,
+            x=0,
+            y=1.35,
+            xanchor='left',
+            yanchor='top'
+        )]
+    )
+)
+
+show_after_load(fig, "genre-parallel")
+
+```
+
+
+:::
+
+:::
+
+:::
